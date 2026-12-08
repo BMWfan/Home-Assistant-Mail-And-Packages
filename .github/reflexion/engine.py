@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 STORE = Path(__file__).with_name("lessons.json")
+MAX_STDIN_BYTES = 1024 * 1024
 FIELDS = {"id", "tags", "trigger", "evidence", "action", "status", "supersedes"}
 
 
@@ -108,6 +109,17 @@ def retrieve(rows, query, budget=2000, limit=5):
     return result
 
 
+def _stdin_rows():
+    """Read a bounded UTF-8 lesson store without exposing invalid input."""
+    payload = sys.stdin.buffer.read(MAX_STDIN_BYTES + 1)
+    if len(payload) > MAX_STDIN_BYTES:
+        raise ValueError("Lesson input exceeds 1 MiB")
+    try:
+        return json.loads(payload.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError):
+        raise ValueError("Expected UTF-8 lesson JSON on stdin") from None
+
+
 def main():
     """Run the CLI and return its process exit status."""
     parser = argparse.ArgumentParser()
@@ -115,9 +127,17 @@ def main():
     parser.add_argument("query", nargs="?", default="")
     parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument(
+        "--stdin", action="store_true", help="Validate a JSON lesson store from stdin"
+    )
     args = parser.parse_args()
+    if args.stdin and (args.command != "validate" or args.query):
+        parser.error("--stdin requires validate without a query")
     try:
-        rows = json.loads(STORE.read_text(encoding="utf-8"))
+        if args.stdin:
+            rows = _stdin_rows()
+        else:
+            rows = json.loads(STORE.read_text(encoding="utf-8"))
         validate(rows)
         if args.command == "retrieve":
             result = retrieve(rows, args.query, args.budget, args.limit)

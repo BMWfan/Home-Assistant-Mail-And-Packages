@@ -1,8 +1,13 @@
 """Tests for the repository-local Reflexion engine."""
 
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
-from .engine import retrieve, validate
+from .engine import MAX_STDIN_BYTES, retrieve, validate
 
 
 def lesson(lesson_id="a", **overrides):
@@ -81,3 +86,81 @@ def test_order():
     first = lesson()
     second = lesson("b", action="verify build output")
     assert retrieve([second, first], "docker") == [first, second]
+
+
+@pytest.mark.parametrize(
+    ("args", "payload", "code", "output"),
+    [
+        (
+            ["validate", "--stdin"],
+            json.dumps(
+                [lesson(action="inspect synthetic café logs")], ensure_ascii=False
+            ).encode("utf-8"),
+            0,
+            "OK\n",
+        ),
+        (["validate", "--stdin"], b"[{}]", 1, "Invalid lesson fields\n"),
+        (["validate", "--stdin"], b"{}", 1, "Expected a list\n"),
+        (["validate", "--stdin"], b"", 1, "Expected UTF-8 lesson JSON on stdin\n"),
+        (["validate", "--stdin"], b"\xff", 1, "Expected UTF-8 lesson JSON on stdin\n"),
+        (
+            ["validate", "--stdin"],
+            b'{"synthetic-marker":',
+            1,
+            "Expected UTF-8 lesson JSON on stdin\n",
+        ),
+        (
+            ["validate", "--stdin"],
+            b"[" * 2048,
+            1,
+            "Expected UTF-8 lesson JSON on stdin\n",
+        ),
+        (
+            ["validate", "--stdin"],
+            b" " * (MAX_STDIN_BYTES + 1),
+            1,
+            "Lesson input exceeds 1 MiB\n",
+        ),
+        (
+            ["validate", "--stdin"],
+            b"[]" + b" " * (MAX_STDIN_BYTES - 2),
+            0,
+            "OK\n",
+        ),
+        (["validate"], b"ignored input", 0, "OK\n"),
+        (["retrieve", "unrelated"], b"ignored input", 0, "[]\n"),
+    ],
+)
+def test_cli_input(args, payload, code, output):
+    """Validate bounded stdin only when opted in and leave the store unchanged."""
+    script = Path(__file__).with_name("engine.py")
+    store = script.with_name("lessons.json")
+    original = store.read_bytes()
+    result = subprocess.run(
+        [sys.executable, str(script), *args],
+        input=payload,
+        capture_output=True,
+        timeout=5,
+        check=False,
+    )
+    assert result.returncode == code
+    assert result.stdout == (output.encode() if code == 0 else b"")
+    assert result.stderr == (output.encode() if code != 0 else b"")
+    assert store.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "args", [["retrieve", "--stdin"], ["validate", "q", "--stdin"]]
+)
+def test_stdin_requires_validation(args):
+    """Reject stdin on retrieval or validation with a query."""
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("engine.py")), *args],
+        input=b"[]",
+        capture_output=True,
+        timeout=5,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert result.stdout == b""
+    assert b"--stdin requires validate without a query" in result.stderr
