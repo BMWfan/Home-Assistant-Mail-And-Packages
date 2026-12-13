@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "distribution": "agentic-development-methodology",
+  "version": "1.0.0-consumer-review-1",
+  "capability": "instruction-only",
+  "provenance": {
+    "type": "owner-reviewed-framework-methodology",
+    "sources": [
+      "AGENTS.md",
+      "CONSTITUTION.md",
+      "docs/CONTEXT-ENGINEERING.md",
+      "spec-kit/bundle/extensions/agentic-development/commands/agentic.context.md",
+      "spec-kit/bundle/extensions/agentic-development/commands/agentic.handover.md",
+      "spec-kit/bundle/extensions/agentic-development/commands/agentic.iterate.md",
+      "spec-kit/bundle/extensions/agentic-development/commands/agentic.reflexion.md"
+    ]
+  },
+  "files": {
+    "instructions.txt": "97f1889ee25c67a0f2d4466c4e69bae8d20c8626204503098c08dd9a6343eb45"
+  }
+}
