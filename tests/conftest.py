@@ -12,7 +12,7 @@ import pytest
 from aioresponses import aioresponses
 from homeassistant import loader
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.mail_and_packages.const import (
     CONF_AMAZON_DOMAIN,
@@ -34,7 +34,6 @@ from tests.const import (
     FAKE_UPDATE_DATA_BIN,
 )
 
-pytest_plugins = "pytest_homeassistant_custom_component"
 pytestmark = pytest.mark.asyncio
 
 
