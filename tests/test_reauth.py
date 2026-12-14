@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant import config_entries
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -99,7 +100,7 @@ async def test_oauth_reauth_flow(hass):
     with (
         patch(
             "custom_components.mail_and_packages.config_flow.MailAndPackagesFlowHandler.async_step_pick_implementation",
-            return_value={"type": "external", "url": "http://fake"},
+            return_value={"type": FlowResultType.EXTERNAL, "url": "http://fake"},
         ),
     ):
         result = await hass.config_entries.flow.async_configure(
