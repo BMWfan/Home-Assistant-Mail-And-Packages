@@ -7399,7 +7399,7 @@ async def test_oauth_config_flow_selection(hass, mock_imap_no_email):
     # In imap_config step, submitting it should start OAuth config entry creation
     with patch(
         "homeassistant.helpers.config_entry_oauth2_flow.AbstractOAuth2FlowHandler.async_step_pick_implementation",
-        return_value={"type": "abort", "reason": "testing_oauth"},
+        return_value={"type": FlowResultType.ABORT, "reason": "testing_oauth"},
     ):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
@@ -7468,7 +7468,7 @@ async def test_oauth_reconfig_flow_selection(hass, mock_imap_no_email, integrati
 
     with patch(
         "homeassistant.helpers.config_entry_oauth2_flow.AbstractOAuth2FlowHandler.async_step_pick_implementation",
-        return_value={"type": "abort", "reason": "testing_oauth"},
+        return_value={"type": FlowResultType.ABORT, "reason": "testing_oauth"},
     ):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
