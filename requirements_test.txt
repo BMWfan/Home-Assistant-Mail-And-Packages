@@ -14,7 +14,7 @@ requests-mock==1.12.1
 respx==0.23.1
 syrupy==6.1.1
 paho-mqtt==2.1.0
-homeassistant==2026.11.0
+homeassistant==2026.12.2
 freezegun
 cython
 PyTurboJPEG
