@@ -6,11 +6,6 @@ on:
       - opened
       - synchronize
       - reopened
-  pull_request_target:
-    types:
-      - opened
-      - synchronize
-      - reopened
 
 permissions: {}
 
@@ -21,9 +16,8 @@ concurrency:
 jobs:
   autolabel:
     name: 'Autolabel PR'
-    if: >
-      (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository) ||
-      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    # External fork PRs have read-only tokens; maintainers label them manually.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       pull-requests: write
