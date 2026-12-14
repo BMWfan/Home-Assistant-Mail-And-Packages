@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.mail_and_packages.config_flow import MailAndPackagesFlowHandler
 from custom_components.mail_and_packages.const import (
