@@ -1,0 +1,27 @@
+name: Copilot Setup Steps
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  copilot-setup-steps:
+    runs-on: [self-hosted, Linux, X64, copilot-agent]
+    timeout-minutes: 30
+    steps:
+      - name: Verify isolated Ubuntu runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test ! -S /var/run/docker.sock
+          test -n "${https_proxy:-${HTTPS_PROXY:-}}"
+          curl -fsS --max-time 20 https://api.github.com/zen
+          echo
+          if curl -fsS --max-time 10 https://example.com >/dev/null 2>&1; then
+            echo "Unexpected external access"
+            exit 1
+          fi
+          echo "Runner environment checks passed"
