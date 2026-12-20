@@ -75,9 +75,17 @@ class DHLBriefReauthRepairFlow(RepairsFlow):
                         self.hass.config_entries.async_update_entry(
                             entry, data=new_data
                         )
-                        await self.hass.config_entries.async_reload(entry.entry_id)
-                    ir.async_delete_issue(self.hass, DOMAIN, DHL_BRIEF_AUTH_ISSUE)
-                    return self.async_create_entry(title="", data={})
+                        ok = await self.hass.config_entries.async_reload(entry.entry_id)
+                        if (
+                            not ok
+                            or (DOMAIN, f"{DHL_BRIEF_AUTH_ISSUE}:{self._entry_id}")
+                            in ir.async_get(self.hass).issues
+                        ):
+                            errors["dhl_brief_code"] = "invalid_auth"
+                    elif self._entry_id:
+                        return self.async_abort(reason="unknown")
+                    if not errors:
+                        return self.async_create_entry(title="", data={})
 
         # A new PKCE code_verifier is minted every time the form is (re)shown
         # -- reusing one across attempts gets rejected by DHL as a replay.
@@ -122,9 +130,17 @@ class SeventeenTrackKeyRepairFlow(RepairsFlow):
                     new_data = dict(entry.data)
                     new_data[CONF_17TRACK_API_KEY] = key
                     self.hass.config_entries.async_update_entry(entry, data=new_data)
-                    await self.hass.config_entries.async_reload(entry.entry_id)
-                ir.async_delete_issue(self.hass, DOMAIN, SEVENTEEN_TRACK_AUTH_ISSUE)
-                return self.async_create_entry(title="", data={})
+                    ok = await self.hass.config_entries.async_reload(entry.entry_id)
+                    if (
+                        not ok
+                        or (DOMAIN, f"{SEVENTEEN_TRACK_AUTH_ISSUE}:{self._entry_id}")
+                        in ir.async_get(self.hass).issues
+                    ):
+                        errors[CONF_17TRACK_API_KEY] = "invalid_auth"
+                elif self._entry_id:
+                    return self.async_abort(reason="unknown")
+                if not errors:
+                    return self.async_create_entry(title="", data={})
 
         return self.async_show_form(
             step_id="reauth",
@@ -173,7 +189,8 @@ async def async_create_fix_flow(
     data: dict[str, Any] | None,
 ) -> RepairsFlow:
     """Create the repair flow for a raised issue."""
-    entry_id = (data or {}).get("entry_id")
+    issue_id, _, suffix = issue_id.partition(":")
+    entry_id = (data or {}).get("entry_id") or suffix or None
     if issue_id == "auth_failed":
         return AuthRepairFlow(entry_id)
     if issue_id == SEVENTEEN_TRACK_AUTH_ISSUE:

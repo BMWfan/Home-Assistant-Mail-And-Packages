@@ -352,7 +352,6 @@ async def test_setup_entry_without_legacy_resources():
 
     mock_coordinator = MagicMock()
     mock_coordinator.last_update_success = True
-    mock_coordinator.async_refresh = AsyncMock()
     mock_coordinator.async_config_entry_first_refresh = AsyncMock()
 
     with (
@@ -383,7 +382,9 @@ async def test_setup_entry_coordinator_failure():
     mock_coordinator = MagicMock()
     mock_coordinator.last_update_success = False
     mock_coordinator.last_exception = Exception("Connection failed")
-    mock_coordinator.async_refresh = AsyncMock()
+    mock_coordinator.async_config_entry_first_refresh = AsyncMock(
+        side_effect=ConfigEntryNotReady()
+    )
 
     with (
         patch("homeassistant.helpers.frame.report_usage"),
@@ -396,6 +397,7 @@ async def test_setup_entry_coordinator_failure():
         # Should raise ConfigEntryNotReady
         with pytest.raises(ConfigEntryNotReady):
             await async_setup_entry(mock_hass, mock_config_entry)
+        mock_hass.config_entries.async_forward_entry_setups.assert_not_awaited()
 
 
 async def test_setup_entry_auth_failure():
@@ -413,7 +415,9 @@ async def test_setup_entry_auth_failure():
     mock_coordinator = MagicMock()
     mock_coordinator.last_update_success = False
     mock_coordinator.last_exception = ConfigEntryAuthFailed("Invalid credentials")
-    mock_coordinator.async_refresh = AsyncMock()
+    mock_coordinator.async_config_entry_first_refresh = AsyncMock(
+        side_effect=ConfigEntryAuthFailed()
+    )
 
     with (
         patch("homeassistant.helpers.frame.report_usage"),
@@ -426,6 +430,7 @@ async def test_setup_entry_auth_failure():
         # Verify that an authentication failure during setup raises ConfigEntryAuthFailed
         with pytest.raises(ConfigEntryAuthFailed):
             await async_setup_entry(mock_hass, mock_config_entry)
+        mock_hass.config_entries.async_forward_entry_setups.assert_not_awaited()
 
 
 async def test_async_remove_config_entry_device():
@@ -701,9 +706,12 @@ async def test_setup_entry_refresh_failure():
         mock_coordinator = mock_coordinator_class.return_value
         mock_coordinator.last_update_success = False
         mock_coordinator.last_exception = "IMAP Timeout"
-        mock_coordinator.async_refresh = AsyncMock()
+        mock_coordinator.async_config_entry_first_refresh = AsyncMock(
+            side_effect=ConfigEntryNotReady()
+        )
         with pytest.raises(ConfigEntryNotReady):
             await async_setup_entry(mock_hass, mock_config_entry)
+        mock_hass.config_entries.async_forward_entry_setups.assert_not_awaited()
 
 
 @pytest.mark.asyncio

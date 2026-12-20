@@ -19,6 +19,12 @@ add_tracking:
     for the number afterward. Carrier is auto-detected from the number's
     format where possible.
   fields:
+    config_entry_id:
+      name: Mailbox
+      description: Required when multiple mailboxes are configured.
+      selector:
+        config_entry:
+          integration: mail_and_packages
     tracking_number:
       name: Tracking number
       description: The tracking number to add.
@@ -46,6 +52,12 @@ remove_tracking:
     Fully removes a shipment by tracking number -- both from active
     tracking and its entire event history in the archive.
   fields:
+    config_entry_id:
+      name: Mailbox
+      description: Required when multiple mailboxes are configured.
+      selector:
+        config_entry:
+          integration: mail_and_packages
     tracking_number:
       name: Tracking number
       description: The tracking number to remove.

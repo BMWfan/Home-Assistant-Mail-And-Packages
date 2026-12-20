@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import email
 import logging
 import re
+from time import monotonic
 from typing import Any
 
 from aioimaplib import IMAP4_SSL
@@ -145,6 +147,15 @@ _STATUS_TO_SUFFIX: dict[int, str] = {
 class UniversalTrackingShipper(Shipper):
     """Scan all recent emails for tracking numbers regardless of sender."""
 
+    def __init__(self, hass, config):
+        """Cache provider records only within the owning coordinator."""
+        super().__init__(hass, config)
+        self._request_lock = asyncio.Lock()
+        self._recent: dict[str, tuple[float, dict]] = {}
+        self._retry_after = 0.0
+        self.auth_failed = False
+        self.verified = False
+
     @property
     def name(self) -> str:
         """Return the internal name of the shipper."""
@@ -214,9 +225,8 @@ class UniversalTrackingShipper(Shipper):
 
         tracking_list = list(found.keys())
         _LOGGER.debug(
-            "Universal scan found %d tracking number(s): %s",
+            "Universal scan found %d tracking number(s)",
             len(tracking_list),
-            tracking_list,
         )
 
         tracking_details = await self._enrich_with_17track(tracking_list, found)
@@ -282,7 +292,7 @@ class UniversalTrackingShipper(Shipper):
             # the coordinator can use it exclusively and ignore email-based status.
             if self.config.get(CONF_17TRACK_API_KEY):
                 result["_17track_details"] = coordinator_tracking
-        result["_17track_auth_failed"] = getattr(self, "_seventeen_auth_failed", False)
+        result["_17track_auth_failed"] = self.auth_failed
         return result
 
     async def _enrich_with_17track(
@@ -296,12 +306,33 @@ class UniversalTrackingShipper(Shipper):
         if not api_key or not tracking_list:
             return base_details
 
+        async with self._request_lock:
+            now = monotonic()
+            self._recent = {n: row for n, row in self._recent.items() if row[0] > now}
+            unique = list(dict.fromkeys(tracking_list))
+            pending = [n for n in unique if n not in self._recent]
+            if pending and now >= self._retry_after:
+                fresh = await self._query_status(pending, found, api_key)
+                for detail in fresh:
+                    if "status_code" in detail:
+                        self._recent[detail["number"]] = (monotonic() + 60, detail)
+            return [
+                dict(self._recent[n][1])
+                if n in self._recent
+                else {"number": n, "carrier": found[n]}
+                for n in unique
+            ]
+
+    async def _query_status(self, tracking_list, found, api_key):
+        """Fetch new numbers only and respect rate-limit backoff per mailbox."""
         client = SeventeenTrackClient(self.hass, api_key)
         await client.register(tracking_list)
-        status_map = await client.get_status_batch(tracking_list)
+        status_map = (
+            {} if client.auth_failed else await client.get_status_batch(tracking_list)
+        )
         # Surfaced to the coordinator (via process_batch) so a bad/expired
         # 17track API key becomes a repair issue.
-        self._seventeen_auth_failed = client.auth_failed
+        self.auth_failed = client.auth_failed
 
         # "dpd" is our weakest classification (bare 14-digit run + only the
         # generic "sendungsnummer" context, per _BRAND_CONTEXT_RE) and
@@ -330,6 +361,10 @@ class UniversalTrackingShipper(Shipper):
                 if resolved.get("status_code") != -1:
                     status_map[n] = resolved
 
+        self.auth_failed = client.auth_failed
+        self.verified = bool(status_map) and not client.auth_failed
+        if client.auth_failed or client.rate_limited is True:
+            self._retry_after = monotonic() + 60
         # Trust 17track's own carrier resolution (results[number]
         # ["resolved_carrier"], set from track_info.tracking.providers[0]
         # .provider.key -- see seventeen_track.py) over our own text-based

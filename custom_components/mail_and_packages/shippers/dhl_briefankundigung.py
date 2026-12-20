@@ -111,11 +111,9 @@ async def exchange_code(hass: HomeAssistant, code: str, code_verifier: str) -> d
     }
     async with session.post(_TOKEN_URL, data=data, headers=headers) as resp:
         if resp.status != 200:
-            body = await resp.text()
             _LOGGER.error(
-                "DHL Briefankündigung: Token-Austausch fehlgeschlagen (HTTP %s): %s",
+                "DHL Briefankündigung: Token-Austausch fehlgeschlagen (HTTP %s)",
                 resp.status,
-                body[:500],
             )
             resp.raise_for_status()
         tokens: dict = await resp.json(content_type=None)
@@ -229,12 +227,9 @@ class DHLBriefankundigungClient:
         try:
             async with session.post(_TOKEN_URL, data=data, headers=headers) as resp:
                 if resp.status in (400, 401, 403):
-                    body = await resp.text()
                     _LOGGER.error(
-                        "DHL Briefankündigung Token-Refresh fehlgeschlagen "
-                        "(HTTP %s): %s",
+                        "DHL Briefankündigung Token-Refresh fehlgeschlagen (HTTP %s)",
                         resp.status,
-                        body[:500],
                     )
                     self._auth_failed = True
                     return
@@ -302,9 +297,8 @@ class DHLBriefankundigungClient:
             self._image_grant_token = data.get("grantToken") or None
             return letters
         _LOGGER.debug(
-            "DHL Briefankündigung: unerwarteter Antworttyp %s: %r",
+            "DHL Briefankündigung: unerwarteter Antworttyp %s",
             type(data).__name__,
-            data,
         )
         return []
 

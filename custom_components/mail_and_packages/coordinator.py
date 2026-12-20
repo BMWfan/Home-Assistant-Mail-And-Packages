@@ -2,6 +2,7 @@
 
 import asyncio
 import datetime
+import hashlib
 import logging
 import os
 from dataclasses import dataclass
@@ -110,11 +111,26 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         self._history_backfilled = False
         self._manual_tracking: dict[str, dict] = {}
         self._tracking_loaded = False
-        self._store: Store = Store(hass, 1, f"{DOMAIN}.tracking")
+        self._universal = UniversalTrackingShipper(hass, config)
+        self.unloading = False
+        self.tracking_lock = asyncio.Lock()
+        key = f"{DOMAIN}.tracking"
+        if config_entry:
+            key += f".{config_entry.entry_id}"
+        self._store: Store = Store(hass, 1, key, private=True)
 
         _LOGGER.debug("Data will be update every %s", self.interval)
 
-        super().__init__(hass, _LOGGER, name=self.name, update_interval=self.interval)
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=self.name,
+            update_interval=self.interval,
+            config_entry=config_entry,
+        )
+
+    def _issue_id(self, kind: str) -> str:
+        return f"{kind}:{self.config_entry.entry_id}" if self.config_entry else kind
 
     async def _get_file_hash_if_changed(self, file_path):
         """Only hash file if mtime changed."""
@@ -163,7 +179,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                             config["oauth_token"] = session.token["access_token"]
                         except Exception as err:
                             _LOGGER.error("Error refreshing OAuth token")
-                            _LOGGER.debug("OAuth token refresh error details: %s", err)
+
                             # Auth is broken -> ConfigEntryAuthFailed makes HA
                             # raise a reauth repair (Settings > Repairs) and
                             # prompt re-authentication, instead of an opaque
@@ -203,6 +219,13 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def process_emails(self, hass: HomeAssistant, config: dict) -> dict:
         """Process emails and update sensors."""
+        async with self.tracking_lock:
+            if self.unloading:
+                raise UpdateFailed("Mailbox is unloading")
+            return await self._scan(hass, config)
+
+    async def _scan(self, hass: HomeAssistant, config: dict) -> dict:
+        """Serialize scans against service mutations for this mailbox."""
         # Initialize defaults and image paths
         data = self._initialize_data()
         config = await self._setup_image_config(hass, config)
@@ -226,20 +249,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             shipper_data, account = await self._update_shippers(
                 account, config, today, since_date, cache
             )
-            # 17track key bad/expired -> repair issue (Settings > Repairs);
-            # cleared automatically once a query succeeds again.
-            if shipper_data.pop("_17track_auth_failed", False):
-                ir.async_create_issue(
-                    hass,
-                    DOMAIN,
-                    "seventeen_track_auth_failed",
-                    is_fixable=True,
-                    severity=ir.IssueSeverity.ERROR,
-                    translation_key="seventeen_track_auth_failed",
-                    data={"entry_id": self.config_entry.entry_id},
-                )
-            else:
-                ir.async_delete_issue(hass, DOMAIN, "seventeen_track_auth_failed")
+            failed = shipper_data.pop("_17track_auth_failed", False)
             # When a 17track API key is configured, use only the status data
             # that 17track produced (keyed as _17track_details). This prevents
             # email-based status classifications from conflicting with the
@@ -252,6 +262,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 tracking_details = shipper_data.pop("_tracking_details", {})
             data.update(shipper_data)
             await self._process_manual_tracking(data, config, today_iso)
+            self.update_tracking_repair(failed)
             self._apply_tracking_state(data, tracking_details, today_iso)
             self._record_amazon_delivered_history(data, today_iso)
             self._backfill_history(data, today_iso)
@@ -328,12 +339,12 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 timeout=self.timeout,
             )
         except InvalidAuth as err:
-            _LOGGER.error("Authentication failed: %s", err)
+            _LOGGER.error("Authentication failed")
             # Create a repairs issue for authentication failure
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
-                "auth_failed",
+                self._issue_id("auth_failed"),
                 is_fixable=True,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key="auth_failed",
@@ -347,8 +358,8 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(f"Login failed: {err}") from err
         # Login succeeded, delete the issue if it exists
         issue_registry = ir.async_get(self.hass)
-        if (DOMAIN, "auth_failed") in issue_registry.issues:
-            ir.async_delete_issue(self.hass, DOMAIN, "auth_failed")
+        if (DOMAIN, self._issue_id("auth_failed")) in issue_registry.issues:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id("auth_failed"))
 
         # Stashed so utils.imap can transparently reconnect if a command
         # stalls mid-scan (observed against Exchange Online: a connection
@@ -450,6 +461,15 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         "packages_history",
     }
 
+    def _shipper(self, config, sensor):
+        """Keep API request state local to the configured mailbox."""
+        shipper = get_shipper_for_sensor(self.hass, config, sensor)
+        return (
+            self._universal
+            if isinstance(shipper, UniversalTrackingShipper)
+            else shipper
+        )
+
     async def _update_shippers(
         self,
         account: IMAP4_SSL,
@@ -512,7 +532,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 and sensor not in binary_data_sensors
             ):
                 continue
-            shipper = get_shipper_for_sensor(self.hass, config, sensor)
+            shipper = self._shipper(config, sensor)
             if shipper:
                 sensors_by_shipper.setdefault(shipper.name, []).append(
                     (shipper, sensor)
@@ -798,6 +818,26 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 and record.get("delivered") == today_iso
             )
 
+    def update_tracking_repair(self, failed=False):
+        """Keep provider failures scoped to the affected entry."""
+        if not self.config_entry:
+            return
+        kind = "seventeen_track_auth_failed"
+        if failed or self._universal.auth_failed:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._issue_id(kind),
+                is_fixable=True,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=kind,
+                data={"entry_id": self.config_entry.entry_id},
+            )
+        elif self._universal.verified or not self.config.get(
+            const.CONF_17TRACK_API_KEY
+        ):
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id(kind))
+
     async def _process_manual_tracking(
         self, data: dict, config: dict, today_iso: str
     ) -> None:
@@ -814,11 +854,21 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         if not api_key:
             return
 
-        numbers = list(self._manual_tracking.keys())
+        automatic = {
+            row["number"]
+            for key in ("universal_tracking_details", "universal_delivered_details")
+            for row in data.get(key, [])
+            if row.get("number") and row.get("source") != "manual"
+        }
+        numbers = [n for n in self._manual_tracking if n not in automatic]
+        for row in data.get("universal_delivered_details", []):
+            self._manual_tracking.pop(row.get("number"), None)
+        if not numbers:
+            return
         found = {
             n: self._manual_tracking[n].get("carrier") or "unknown" for n in numbers
         }
-        shipper = UniversalTrackingShipper(self.hass, config)
+        shipper = self._universal
         enriched = await shipper._enrich_with_17track(numbers, found)  # noqa: SLF001
 
         active_list = data.setdefault("universal_tracking_details", [])
@@ -832,6 +882,9 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 detail["memo"] = manual_meta["memo"]
 
             if detail.get("status_code") == 40:
+                if any(row.get("number") == number for row in self._history):
+                    self._manual_tracking.pop(number, None)
+                    continue
                 self._history.append(
                     {
                         "carrier": detail.get("carrier"),
@@ -841,7 +894,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                         "history": detail.get("history") or [],
                     }
                 )
-                del self._manual_tracking[number]
+                self._manual_tracking.pop(number, None)
             else:
                 active_list.append(detail)
                 # active_details' count was already fixed by process_batch
@@ -850,9 +903,35 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 # tracking_details attribute list length.
                 data["universal_packages"] = data.get("universal_packages", 0) + 1
 
+    async def _migrate_tracking(self) -> dict | None:
+        """Reserve old data for its sole owner, or quarantine ambiguous records."""
+        domain_data = self.hass.data.setdefault(DOMAIN, {})
+        async with domain_data.setdefault("tracking_migration_lock", asyncio.Lock()):
+            legacy = await Store(self.hass, 1, f"{DOMAIN}.tracking").async_load()
+            if not legacy:
+                return None
+            marker = Store(self.hass, 1, f"{DOMAIN}.tracking_migration", private=True)
+            decision = await marker.async_load()
+            if decision is None:
+                entries = self.hass.config_entries.async_entries(DOMAIN)
+                decision = {"owner": entries[0].entry_id if len(entries) == 1 else None}
+                await marker.async_save(decision)
+            if decision.get("owner") is None:
+                _LOGGER.warning(
+                    "Legacy tracking preserved separately because mailbox ownership is ambiguous"
+                )
+                return None
+            if decision["owner"] != self.config_entry.entry_id:
+                return None
+            # The original store is the rollback snapshot. Never write to it.
+            await self._store.async_save(legacy)
+            return legacy
+
     async def _async_load_tracking(self) -> None:
         """Load persisted in-transit tracking state from storage."""
         stored = await self._store.async_load()
+        if stored is None and self.config_entry:
+            stored = await self._migrate_tracking()
         if stored and isinstance(stored.get("in_transit"), dict):
             self._in_transit_tracking = stored["in_transit"]
             _LOGGER.debug(
@@ -971,7 +1050,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             ir.async_create_issue(
                 hass,
                 DOMAIN,
-                "dhl_brief_auth_failed",
+                self._issue_id("dhl_brief_auth_failed"),
                 is_fixable=True,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key="dhl_brief_auth_failed",
@@ -982,7 +1061,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             return
 
         # Auth works -> clear any previously raised repair issue.
-        ir.async_delete_issue(hass, DOMAIN, "dhl_brief_auth_failed")
+        ir.async_delete_issue(hass, DOMAIN, self._issue_id("dhl_brief_auth_failed"))
 
         if not letters:
             data["dhl_brief_anzahl"] = 0
@@ -1013,7 +1092,10 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             )
             image_path: str | None = None
             if image_url and letter_id:
-                save_path = str(letters_dir / f"{letter_id}.jpg")
+                digest = hashlib.sha256(
+                    f"{self.config_entry.entry_id}:{letter_id}".encode()
+                ).hexdigest()
+                save_path = str(letters_dir / f"{digest}.jpg")
                 image_path = await client.fetch_and_decrypt_image(image_url, save_path)
 
             letter_details.append(
