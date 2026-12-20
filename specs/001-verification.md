@@ -2,7 +2,7 @@
 
 **Evidence date:** 2026-11-07. CI run #41 and Pre-commit run #21 were inspected on pre-fix SHA `398895823a194f4e2ba4238637b1116abd2939ea`: tox passed; codespell failed on 37 diagnostics for valid German words. The targeted dictionary adjustment passes the full local pre-commit suite and retains English spellchecking (an intentionally misspelled English token is still rejected). On code/config fix SHA `68eb8c4171ae4c9b299fd3a8b34c9708270cacb2`, GitHub CI, Validation, Pre-commit, Autolabeler, and PR lint are `action_required` with zero jobs; no remote verification ran. The earlier Ruff failure on `c9a8c63` was also fixed and verified locally. Human review remains pending. No production services were accessed.
 
-**Documentation-only follow-up (2026-11-07):** this follow-up adds a PR #11/PR #12 baseline comparison and provenance mapping, a dated static Home Assistant release-compatibility audit, a permanent SDD-Light review policy in `AGENTS.md` section 5.1, a short contributor pointer in `CONTRIBUTING.md`, and ranked feature proposals (not implemented) below. The earlier GitHub Actions snapshots are on audited parent SHA `1b32ce5b7383f395f99a8e6ab86de0619ebcd94c` and documentation commit `cdb2dc95609ae5c6ba724503ade0d6d31d383984`; the latter is recorded below. The latest observed checks are on SHA `1c91bdc8841a5ca54fce3ee2693d26b24f348cbb`. No production service or secret was accessed; the upstream audit consulted public GitHub sources. SPEC-001 remains Draft; T007 remains partial and T009 human review and manual merge remain open.
+**Documentation-only follow-up (2026-11-07):** this follow-up adds a PR #11/PR #12 baseline comparison and provenance mapping, a dated static Home Assistant release-compatibility audit, and ranked feature proposals (not implemented) below. The earlier GitHub Actions snapshots are on audited parent SHA `1b32ce5b7383f395f99a8e6ab86de0619ebcd94c` and documentation commit `cdb2dc95609ae5c6ba724503ade0d6d31d383984`; the latter is recorded below. The latest observed checks are on SHA `1c91bdc8841a5ca54fce3ee2693d26b24f348cbb`. No production service or secret was accessed; the upstream audit consulted public GitHub sources. SPEC-001 remains Draft; T007 remains partial and T009 human review and manual merge remain open.
 
 **Earlier observed GitHub checks (2026-11-07), SHA `cdb2dc95609ae5c6ba724503ade0d6d31d383984`:** each listed Actions run completed as `action_required`; each jobs API response had `total_count=0`. There are no step logs or test results, and the API disclosed no reason. `action_required` is not a pass; no specific approval cause is confirmed, and these results do not establish that tests ran.
 
@@ -28,31 +28,19 @@ These runs are historical evidence for `cdb2dc95609ae5c6ba724503ade0d6d31d383984
 
 SHA `1c91bdc8841a5ca54fce3ee2693d26b24f348cbb` is the latest observed head; the next documentation-only evidence commit will have a newer SHA, and checks for that newer commit are not yet observed. No local test, build, lint, or format result is claimed for this SHA.
 
-## SDD phase and review gates
-
-| Phase | Artifact or evidence | Status / gate |
-|---|---|---|
-| Specify | `specs/001-test-environment.md` requirements and acceptance criteria | Draft; human review required |
-| Clarify | PR #12 review comments and CI investigation | Requirements reconciled; old CI root cause remains unknown because retrieved logs contained no tox output |
-| Plan | `specs/001-test-environment.md` design and plan sections | Draft; no architecture or acceptance criteria were self-approved |
-| Tasks | `specs/001-test-environment.md` task checklist | CI #33 evidence is for `b48bdee`; GitHub checks on code/config fix SHA `68eb8c4` are action-required with zero jobs; T007 remains partial and human review remains |
-| Analyze | Workflow, tox, test, fixture, configuration, and documentation-impact inventory below | Complete for this scope |
-| Implement | PR #12 changes and imported PR #11 baseline | Complete locally; no production changes |
-| Verify | Commands, documentation-impact review, and results below | Full local tox passed on `e5911cd`; targeted tests passed on `d41cf3a`; local pre-commit passes with the German-word allowlist; GitHub tox passed but pre-fix codespell failed on `3988958`; post-fix GitHub checks are action-required |
-
 ## Documentation impact review
 
 | Documentation | Impact and decision |
 |---|---|
 | `README.md` | No documentation change needed: no user-visible integration behavior or configuration changed. README already links to `CONTRIBUTING.md`; another test-command link would duplicate contributor guidance. |
-| `CONTRIBUTING.md` | Updated to explain that tox performs a strict pip-audit of installed test-environment distributions before pytest; local commands remain unchanged. The codespell adjustment changes no commands or security requirements, so no additional contributor-documentation change is needed. This 2026-11-07 follow-up adds a short pointer to the new permanent SDD-Light review policy in `AGENTS.md` section 5.1; no commands changed. |
-| `AGENTS.md` | Updated the manual test setup to install the HA pytest helper with `--no-deps`, matching tox and preserving the HA 2026.11.0 pin. This 2026-11-07 follow-up adds a new, permanent section 5.1 ("SDD-Light review policy") requiring HA-release/upstream/fork-contract review evidence for substantial changes, with a lightweight checklist option for small fixes; scheduled upstream monitoring is documented as proposed and disabled, not implemented. |
+| `CONTRIBUTING.md` | Updated to explain that tox performs a strict pip-audit of installed test-environment distributions before pytest; local commands remain unchanged. The codespell adjustment changes no commands or security requirements, so no additional contributor-documentation change is needed. |
+| `AGENTS.md` | Updated the manual test setup to install the HA pytest helper with `--no-deps`, matching tox and preserving the HA 2026.11.0 pin. |
 | `DEVCONTAINER.md` | No change needed: the merge and test assertion do not change the container or supported runtime. |
 | Example configuration (`config/configuration.yaml`) | The base branch includes a `remote_homeassistant` development mirror using `!secret` references. The pytest fixture uses an isolated test `hass` and synthetic `MockConfigEntry` data; tests do not load this file. No real secrets were read and no HA instance was launched. |
 | Changelog/release notes | No change needed: this is internal test/verification work, not an unreleased user-facing feature or release. No `CHANGELOG.md` exists in the repository. |
 | `specs/001-*.md` | Updated verification evidence and this impact review are recorded in the existing Draft SPEC-001 artifacts; requirements and acceptance criteria were not changed. This 2026-11-07 follow-up adds the PR #11/PR #12 provenance comparison, the dated HA compatibility audit, and ranked feature proposals below, and updates `specs/001-test-environment.md` task T007 evidence only; no acceptance criterion, Draft status, or T009 review requirement was changed. |
 
-No additional README or user-facing documentation change is warranted. The PR diff includes SPEC-001, test/CI work, and the SDD-Light documentation in `AGENTS.md` and `CONTRIBUTING.md`; no runtime behavior or acceptance criteria changed. The test assertion and manual helper-install command are documented in the relevant contributor guidance.
+No additional README or user-facing documentation change is warranted. The PR diff includes SPEC-001, test/CI work, and contributor guidance in `AGENTS.md` and `CONTRIBUTING.md`; no runtime behavior or acceptance criteria changed. The test assertion and manual helper-install command are documented in the relevant contributor guidance.
 
 This verification update records the base-branch merge, corrected test contract, and current evidence. The test change does not alter runtime behavior or public configuration.
 
@@ -85,7 +73,6 @@ This verification update records the base-branch merge, corrected test contract,
 | Earlier SHA status diagnosis | NOT_DETERMINED | The Actions API reported no jobs for the runs above and did not expose a specific approval/permission cause. The combined commit-status API returned zero statuses. A repository maintainer must inspect/resolve the gate; it was not bypassed. |
 | CI run that exposed the current failure | FAIL (diagnosed) | [Run 42198668574](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42198668574), job [128382480615](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42198668574/job/128382480615), SHA `c9a8c63`; Python 3.14.10; step `Run tox`; job duration 1m42s. Exact lint output: `FLY002 Consider f-string instead of string join` at `tests/test_spec_artifacts.py:62:17`, followed by `Found 1 error.` The overall tox result was `lint: FAIL code 1`; `mypy: OK`, `py314: OK`, and `evaluation failed :( (85.19 seconds)`, causing exit 255. |
 | CI tests/audit within the failing run | PASS (not overall CI) | Same job: pip-audit printed `No known vulnerabilities found`; pytest printed `663 passed, 22 warnings in 18.23s`, and coverage was 90.41%. These passing stages do not change the overall CI failure. |
-| Local fix verification | PASS | On `d41cf3a`, Ruff 0.15.0 `ruff check --no-fix tests/test_spec_artifacts.py` and `ruff format --check tests/test_spec_artifacts.py` passed after replacing the flagged tuple join with a newline literal. `python -m unittest tests.test_spec_artifacts -v`: 4 passed; `python -m py_compile check_spec_artifacts.py tests/test_spec_artifacts.py` and `git diff --check` passed. Full tox was not rerun locally for this literal-only test-data change. |
 | Validation on failure SHA | ACTION_REQUIRED | [Run 42198659735](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42198659735), SHA `c9a8c63`; completed `action_required`. |
 | Pre-commit on failure SHA | ACTION_REQUIRED | [Run 42198668282](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42198668282), SHA `c9a8c63`; completed `action_required`. |
 | Autolabeler on failure SHA | ACTION_REQUIRED | [Run 42198668741](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42198668741) (`pull_request`) and [run 42198665336](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42198665336) (`pull_request_target`), SHA `c9a8c63`; both completed `action_required`. |
@@ -97,7 +84,6 @@ This verification update records the base-branch merge, corrected test contract,
 | Integration manifest contract | PASS | Included in full tox on `e5911cd`; manifest contract tests passed. |
 | Ruff lint and format | PASS | Included in full tox: `ruff check --no-fix .` and `ruff format --check .`; all checks passed, 72 files already formatted. |
 | mypy | PASS | Included in full tox: `mypy custom_components/mail_and_packages/`; no issues in 34 source files. |
-| Spec artifact gate | PASS | Standard-library gate passed against PR base `71d2111e23de1ec0ca641a310d74cfb2c4c25237`; full tox also passed the focused checker tests. |
 | Full local tox with required audit gate | PASS | `env -u GITHUB_ACTIONS PATH="/opt/hostedtoolcache/Python/3.14.9/x64/bin:/tmp/spec001-tox-tools/bin:$PATH" /tmp/spec001-tox-tools/bin/tox`; tox 4.32.0, Python 3.14.9; audit passed, 662 tests passed, coverage 90.41%, 22 warnings; 33.94s total on tested SHA `e5911cd`. |
 | Resolved test-environment dependency audit | PASS | Tox ran `pip-audit --local --strict --timeout 15 --progress-spinner off` with pip-audit 2.10.1 against 160 installed distributions including Home Assistant 2026.11.0; default PyPI vulnerability service reported no known vulnerabilities. |
 | GitHub CI #32 Python 3.14 | PASS | Run [42173410045](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42173410045), job [127746250142](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/actions/runs/42173410045/job/127746250142), SHA `e6dde8b`; successful, 2m15s job duration; tox step succeeded |
@@ -256,8 +242,8 @@ test tooling is available in this repository (consistent with the existing
 
 ### Ranked, qualified feature-opportunity proposals (not implemented)
 
-The following are **proposals only**, requiring a separate SDD cycle
-(`specs/NNN-*.md` + `specs/NNN-verification.md`) before any implementation;
+The following are **proposals only** requiring independent review before implementation.
+
 none of this work was started as part of this documentation update.
 
 1. **Adopt `ConfigEntry.runtime_data` consistently where not yet used** (if
@@ -299,9 +285,7 @@ none of this work was started as part of this documentation update.
    compatibility: no runtime behavior change.
 
 These rankings are qualified by the static-review-only nature of this audit;
-each proposal requires its own requirements/design/plan/tasks cycle and
-explicit human review before any code change, per the SDD-Light policy in
-`AGENTS.md` section 5.1.
+each proposal requires explicit human review before implementation.
 
 ## Upstream audit pointer (assessment/planning only, 2026-11-07)
 
