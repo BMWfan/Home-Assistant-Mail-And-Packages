@@ -12,3 +12,21 @@ sources:
     kind: feed
     url: https://contributors.home-assistant.io/blog/rss.xml
     relevance: Official platform deprecations and integration API changes
+  - id: upstream-master
+    kind: upstream
+    repository: moralmunky/Home-Assistant-Mail-And-Packages
+    ref: master
+    reviewed: 8814454da9c59b48de1043cd9b22e68dddd9a6ca
+    verify_default: true
+  - id: upstream-dev
+    kind: upstream
+    repository: moralmunky/Home-Assistant-Mail-And-Packages
+    ref: dev
+    reviewed: 76d68cbe0ef6798eaa377ba71a1a113b2fea9a6c
+  - id: upstream-stable
+    kind: release
+    repository: moralmunky/Home-Assistant-Mail-And-Packages
+    reviewed: "0.6.12"
+  - id: upstream-pr
+    kind: pulls
+    repository: moralmunky/Home-Assistant-Mail-And-Packages

@@ -102,7 +102,7 @@ def validate(config):
 def validate_source(source):
     """Validate one adapter configuration."""
     kind = source.get("kind")
-    if kind in ("release", "upstream"):
+    if kind in ("release", "upstream", "pulls"):
         if not REPOSITORY.fullmatch(source.get("repository", "")):
             raise ValueError("invalid_repository")
         if kind == "upstream" and not re.fullmatch(
@@ -145,9 +145,30 @@ def public_link(value):
     return value
 
 
+def pull_snapshot(source, fetch):
+    """Read recent upstream PR revisions."""
+    url = f"https://api.github.com/repos/{source['repository']}/pulls?state=all&sort=updated&per_page=30"
+    rows = json.loads(fetch(url))
+    if not isinstance(rows, list):
+        raise SourceError("invalid_pulls")
+    return [
+        {
+            "version": str(row["number"]),
+            "revision": row["head"]["sha"],
+            "title": row["title"],
+            "url": row["html_url"],
+            "published_at": row["updated_at"],
+            "status": row["state"],
+        }
+        for row in rows
+    ]
+
+
 def snapshot(source, fetch):
     """Read one configured adapter without inventing an upstream relationship."""
     kind = source["kind"]
+    if kind == "pulls":
+        return pull_snapshot(source, fetch)
     if kind == "release":
         url = (
             f"https://api.github.com/repos/{source['repository']}/releases?per_page=20"
@@ -164,6 +185,7 @@ def snapshot(source, fetch):
         return [
             {
                 "version": stable["tag_name"],
+                "signals": signals(stable.get("body") or ""),
                 "title": stable.get("name") or stable["tag_name"],
                 "url": stable["html_url"],
                 "published_at": stable.get("published_at"),
@@ -171,6 +193,12 @@ def snapshot(source, fetch):
             }
         ]
     if kind == "upstream":
+        if source.get("verify_default"):
+            metadata = json.loads(
+                fetch(f"https://api.github.com/repos/{source['repository']}")
+            )
+            if metadata["default_branch"] != source["ref"]:
+                raise SourceError("default_branch_changed")
         url = (
             f"https://api.github.com/repos/{source['repository']}/commits?"
             + urlencode({"sha": source["ref"], "per_page": 1})
@@ -254,6 +282,34 @@ def feed_snapshot(source, fetch):
     return items
 
 
+def signals(text):
+    """Use a fixed vocabulary. Never copy release body text into an issue."""
+    return [
+        word
+        for word in (
+            "breaking",
+            "deprecat",
+            "remov",
+            "config entr",
+            "platform constants",
+            "device info",
+            "sensor",
+            "camera",
+            "imap",
+            "tracking",
+            "oauth",
+            "coordinator",
+            "repair",
+            "mail",
+            "delivery",
+            "package",
+            "dhl",
+            "amazon",
+        )
+        if word in text.lower()
+    ]
+
+
 def build_report(config, previous, fetch, now=None):
     """Deduplicate observations; advance state only if every source succeeds."""
     validate(config)
@@ -267,11 +323,16 @@ def build_report(config, previous, fetch, now=None):
         "observed_at": observed,
         "project": config.get("project", ""),
         "project_sha": os.environ.get("GITHUB_SHA", "unknown_local_checkout"),
-        "human_review": "not_recorded",
+        "human_review": {
+            s["id"]: s["reviewed"] for s in config["sources"] if "reviewed" in s
+        }
+        or "not_recorded",
+        "actions": [],
         "sources": [],
         "findings": [],
         "errors": [],
         "delegation": "disabled",
+        "activation": "manual only after owner review",
         "issue_creation": "disabled",
     }
     state = {"version": VERSION, "sources": {}}
@@ -290,15 +351,57 @@ def build_report(config, previous, fetch, now=None):
                     json.dumps(record, sort_keys=True).encode()
                 ).hexdigest()
                 fingerprints.add(fingerprint)
+                terms = signals(record["title"]) + record.get("signals", [])
+                delta = record["version"].lstrip("v") != source.get("reviewed")
+                relevant = source["kind"] in ("upstream", "release") or bool(
+                    set(terms) - {"breaking", "deprecat", "remov"}
+                )
+                if source["kind"] == "feed" and re.search(
+                    r"\b(vacuum|multicast|ingress)\b", record["title"], re.IGNORECASE
+                ):
+                    relevant = False
+                actionable = (
+                    delta and relevant and record.get("status", "open") == "open"
+                )
+                impact = {
+                    "decision": "adapt" if actionable else "defer",
+                    "contracts": [
+                        "entity IDs",
+                        "card attributes",
+                        "tracking storage",
+                        "config entries",
+                        "multi-mailbox isolation",
+                    ],
+                    "assessment": "manual compatibility test required"
+                    if actionable
+                    else "no confirmed delta requiring action",
+                    "signals": sorted(set(terms)),
+                }
+                if actionable:
+                    report["actions"].append(
+                        dict(
+                            source=source["id"],
+                            version=record["version"],
+                            revision=record["revision"],
+                            url=record["url"],
+                            fingerprint=hashlib.sha256(
+                                (source["id"] + ":" + record["url"]).encode()
+                            ).hexdigest(),
+                            **impact,
+                        )
+                    )
                 if fingerprint not in seen:
                     report["findings"].append(
                         {
                             **record,
                             "source": source["id"],
                             "fingerprint": fingerprint,
-                            "decision": "defer",
+                            **impact,
                             "priority": "high"
                             if source["kind"] == "advisory"
+                            or any(
+                                t in terms for t in ("breaking", "deprecat", "remov")
+                            )
                             or re.search(
                                 r"deprecat|breaking|remov",
                                 record["title"],
@@ -325,7 +428,14 @@ def build_report(config, previous, fetch, now=None):
                 "revisions": [record["revision"] for record in records],
             }
             report["sources"].append(
-                {"id": source["id"], "status": "ok", "observations": len(records)}
+                {
+                    "id": source["id"],
+                    "status": "ok",
+                    "observations": len(records),
+                    "repository": source.get("repository"),
+                    "ref": source.get("ref"),
+                    "versions": state["sources"][source["id"]]["versions"],
+                }
             )
         except (
             SourceError,
@@ -373,7 +483,7 @@ def markdown(report):
         # URLs already passed public_link; escaping parentheses prevents link injection.
         url = item["url"].replace("(", "%28").replace(")", "%29")
         lines.append(
-            f"| {cell(item['source'])} | {cell(item['version'])} | defer: review required | {item['priority']} | [source]({url}) |"
+            f"| {cell(item['source'])} | {cell(item['version'])} | {item['decision']} | {item['priority']} | [source]({url}) |"
         )
     if not report["findings"]:
         lines.extend(
