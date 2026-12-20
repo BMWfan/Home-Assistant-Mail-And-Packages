@@ -1,4 +1,4 @@
-name: SDD-Light maintenance report
+name: Home Assistant maintenance report
 description: Shared read-only monitoring for fork and non-fork repositories
 inputs:
   config:

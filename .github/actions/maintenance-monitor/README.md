@@ -1,4 +1,4 @@
-# Shared SDD-Light maintenance monitor, phase 1
+# Shared maintenance monitor, phase 1
 
 This action is report-only. It performs GET requests to public GitHub APIs and
 explicit official feeds, writes reports and stores a successful comparison state
@@ -83,7 +83,7 @@ acceptance is independent. Fork upstream SHA observations are only collected
 when explicitly configured; current run SHA is in the Actions run metadata.
 
 Download `maintenance-report` from a successful run; inspect source links and
-uncertainty before choosing adopt/adapt/defer/reject in your normal SDD process.
+uncertainty before choosing adopt/adapt/defer/reject in your normal review process.
 Disable by disabling the workflow in Actions, or remove schedule/push triggers.
 Delete stored artifacts to intentionally rebaseline. Roll back by restoring the
 previous pinned action SHA/config. Issue creation and agent delegation are

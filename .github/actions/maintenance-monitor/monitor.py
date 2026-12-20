@@ -42,7 +42,7 @@ class SourceError(Exception):
 def download(url, token=""):
     """Fetch bounded public data; never disclose response bodies or credentials."""
     headers = {
-        "User-Agent": "SDD-Light-Maintenance/1",
+        "User-Agent": "HA-Maintenance/1",
         "Accept": "application/vnd.github+json",
     }
     if token and urlparse(url).hostname == "api.github.com":
