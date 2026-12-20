@@ -27,7 +27,10 @@ class PipelineTests(unittest.TestCase):
             html_url="https://github.com/owner/repo/pull/7",
             state="open",
         )
-        fetch = lambda url: json.dumps([pull]).encode()
+
+        def fetch(url):
+            return json.dumps([pull]).encode()
+
         report, state = m.build_report(config, None, fetch)
         self.assertEqual(report["findings"][0]["priority"], "high")
         self.assertEqual(report["delegation"], "disabled")
@@ -45,6 +48,24 @@ class PipelineTests(unittest.TestCase):
         self.assertFalse(repeated["findings"])
         publisher.publish(repeated, request)
         self.assertEqual(request.call_count, 1)
+        request.reset_mock()
+        request.return_value = json.dumps(
+            [
+                [
+                    dict(
+                        body=body,
+                        state="open",
+                        number=8,
+                        user=dict(login="github-actions[bot]"),
+                    )
+                ]
+            ]
+        )
+        pull["head"]["sha"] = "d" * 40
+        changed, _ = m.build_report(config, state, fetch)
+        publisher.publish(changed, request)
+        self.assertIn("PATCH", request.call_args.args)
+        self.assertIn(body, request.call_args.args[-1])
         pull["state"] = "closed"
         self.assertFalse(m.build_report(config, state, fetch)[0]["actions"])
 

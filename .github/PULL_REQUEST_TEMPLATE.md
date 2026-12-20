@@ -41,3 +41,9 @@
 
 - This PR fixes or closes issue: fixes #
 - This PR is related to issue:
+
+### Maintenance changes (when applicable)
+
+- [ ] Link observation, exact upstream and HA versions, impact decision and approval.
+- [ ] Verify tracking, card payloads, entity IDs, config flows and multiple entries.
+- [ ] Record isolated tests, rollback, review and any pending compatibility checks.

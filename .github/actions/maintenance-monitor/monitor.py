@@ -286,6 +286,8 @@ def signals(text):
             "deprecat",
             "remov",
             "config entr",
+            "platform constants",
+            "device info",
             "sensor",
             "camera",
             "imap",
@@ -325,6 +327,7 @@ def build_report(config, previous, fetch, now=None):
         "findings": [],
         "errors": [],
         "delegation": "disabled",
+        "activation": "manual only after owner review",
         "issue_creation": "disabled",
     }
     state = {"version": VERSION, "sources": {}}
@@ -345,7 +348,13 @@ def build_report(config, previous, fetch, now=None):
                 fingerprints.add(fingerprint)
                 terms = signals(record["title"]) + record.get("signals", [])
                 delta = record["version"].lstrip("v") != source.get("reviewed")
-                relevant = source["kind"] in ("upstream", "release") or bool(terms)
+                relevant = source["kind"] in ("upstream", "release") or bool(
+                    set(terms) - {"breaking", "deprecat", "remov"}
+                )
+                if source["kind"] == "feed" and re.search(
+                    r"\b(vacuum|multicast|ingress)\b", record["title"], re.I
+                ):
+                    relevant = False
                 actionable = (
                     delta and relevant and record.get("status", "open") == "open"
                 )
@@ -370,7 +379,9 @@ def build_report(config, previous, fetch, now=None):
                             version=record["version"],
                             revision=record["revision"],
                             url=record["url"],
-                            fingerprint=fingerprint,
+                            fingerprint=hashlib.sha256(
+                                (source["id"] + ":" + record["url"]).encode()
+                            ).hexdigest(),
                             **impact,
                         )
                     )
