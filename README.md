@@ -1,17 +1,14 @@
-![GitHub License](https://img.shields.io/github/license/moralmunky/Home-Assistant-Mail-And-Packages)
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/hacs/integration)
-![GitHub release (latest by date)](https://img.shields.io/github/v/release/moralmunky/Home-Assistant-Mail-And-Packages)
-![CI](https://github.com/moralmunky/Home-Assistant-Mail-And-Packages/workflows/CI/badge.svg?branch=dev)
-![CodeQL](https://github.com/moralmunky/Home-Assistant-Mail-And-Packages/workflows/CodeQL/badge.svg?branch=dev)
-![Codecov branch](https://img.shields.io/codecov/c/github/moralmunky/Home-Assistant-Mail-And-Packages/dev)
+![GitHub License](https://img.shields.io/github/license/BMWfan/Home-Assistant-Mail-And-Packages)
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+![GitHub release (latest by date)](https://img.shields.io/github/v/release/BMWfan/Home-Assistant-Mail-And-Packages)
 
-![GitHub contributors](https://img.shields.io/github/contributors/moralmunky/Home-Assistant-Mail-And-Packages)
-![GitHub commit activity](https://img.shields.io/github/commit-activity/y/moralmunky/Home-Assistant-Mail-And-Packages)
-![GitHub last commit](https://img.shields.io/github/last-commit/moralmunky/Home-Assistant-Mail-And-Packages/dev)
+![GitHub contributors](https://img.shields.io/github/contributors/BMWfan/Home-Assistant-Mail-And-Packages)
+![GitHub commit activity](https://img.shields.io/github/commit-activity/y/BMWfan/Home-Assistant-Mail-And-Packages)
+![GitHub last commit](https://img.shields.io/github/last-commit/BMWfan/Home-Assistant-Mail-And-Packages/test%2Fall-features)
 
 ## About Mail and Packages
 
-The [Mail and Packages integration](https://github.com/moralmunky/Home-Assistant-Mail-And-Packages) connects to your email account and creates sensors tracking mail and packages scheduled for delivery **today**. It counts in-transit and delivered packages per shipper, generates a rotating GIF of USPS Informed Delivery mail images, and keeps everything completely local — no external services involved.
+The [Mail and Packages integration](https://github.com/BMWfan/Home-Assistant-Mail-And-Packages) connects to your email account and creates sensors tracking mail and packages scheduled for delivery **today**. It counts in-transit and delivered packages per shipper, generates a rotating GIF of USPS Informed Delivery mail images. Optional carrier lookups use external services.
 
 ## Credits
 
@@ -37,7 +34,7 @@ See the [wiki](https://github.com/moralmunky/Home-Assistant-Mail-And-Packages/wi
 
 > **Note:** Emails cannot be deleted until the next day, but you can filter them into a dedicated folder and point the integration at that folder. Delivery images revert to the no-mail placeholder after the first scan past midnight, local time.
 
-> **Privacy / Security:** All processing is done locally. No data is sent outside your Home Assistant instance. Files stored in the `www` folder are [publicly accessible](https://www.home-assistant.io/integrations/http/#hosting-files) by default — image filenames are randomised to reduce exposure. Two sensors are available for use in notifications:
+> **Privacy / Security:** Mail parsing runs locally. IMAP, remote images, configured carrier accounts and optional 17TRACK lookups contact external services. Tracking numbers are sent to 17TRACK when enabled. Files stored in the `www` folder are [publicly accessible](https://www.home-assistant.io/integrations/http/#hosting-files) by default — image filenames are randomised to reduce exposure. Two sensors are available for use in notifications:
 > - `sensor.mail_image_system_path`
 > - `sensor.mail_image_url` *(requires `External_URL` or `Internal_URL` to be set in HA general settings)*
 
@@ -45,7 +42,12 @@ See the [wiki](https://github.com/moralmunky/Home-Assistant-Mail-And-Packages/wi
 
 ### HACS (recommended)
 
-Mail and Packages is available in the [HACS](https://hacs.xyz) default store. Search for **Mail and Packages** and install from there.
+Add `https://github.com/BMWfan/Home-Assistant-Mail-And-Packages` as a custom
+integration repository in HACS. Select a reviewed tag with the
+`mail_and_packages.zip` asset, restart Home Assistant and add Mail and Packages
+under Devices & services. The upstream integration shares this domain. Install
+only one copy. Back up before switching versions. See the [upgrade and rollback
+guide](docs/mailbox-quality.md) for the test branch.
 
 ### Manual
 

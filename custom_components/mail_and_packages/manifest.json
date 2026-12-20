@@ -12,10 +12,10 @@
   "dependencies": [
     "application_credentials"
   ],
-  "documentation": "https://github.com/moralmunky/Home-Assistant-Mail-And-Packages",
+  "documentation": "https://github.com/BMWfan/Home-Assistant-Mail-And-Packages",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/moralmunky/Home-Assistant-Mail-And-Packages/issues",
+  "issue_tracker": "https://github.com/BMWfan/Home-Assistant-Mail-And-Packages/issues",
   "requirements": [
     "beautifulsoup4",
     "dateparser",

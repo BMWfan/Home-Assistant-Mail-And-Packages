@@ -69,3 +69,24 @@ Total | 90.41% → 97.93% | 84.39% → 91.30%
 - [ ] Exercise the paired card with legacy and v1 payloads on desktop and mobile.
 - [ ] Confirm backup restore in a disposable instance and review latest HA changes.
 - [ ] Obtain independent review and explicit owner approval before release.
+
+## Unreleased changes and distribution audit
+
+The candidate isolates tracking by mailbox, requires explicit targeting in
+multi-entry setups, and adds count-only events. Existing entity IDs remain
+unchanged. Deploy the companion card before enabling multi-entry mutations.
+The manifest routes support to the fork. Upstream attribution remains intact.
+The runtime dependencies include Beautiful Soup, dateparser, aioimaplib and
+AnyIO. Pillow is supplied by HA. The CI-specific JSON substitution is confined
+to the disposable test environment.
+
+In a clean Python 3.14 environment install tox 4.32.0 and run
+`tox -e lint,mypy,py314`. The latter checks resolved dependencies, audits the
+isolated environment, blocks external test sockets and writes coverage.xml.
+The paired legacy baseline uses HA 2026.11.0. The fork test target is
+2026.12.2. The declared HACS minimum 2025.5.0 is historical and unverified
+for this candidate. Confirm support before publishing. The HACS integration
+uses a custom repository, not a separate Marketplace listing. Check HACS and
+hassfest on the final commit. For an approved release check the tag-derived
+manifest version and ensure mail_and_packages.zip contains manifest.json at
+its root. Retain the previous tag and a matching full backup for rollback.
