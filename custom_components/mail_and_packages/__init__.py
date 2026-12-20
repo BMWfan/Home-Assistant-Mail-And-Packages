@@ -236,6 +236,8 @@ async def _handle_add_tracking(hass: HomeAssistant, call: ServiceCall) -> None:
         return
     c = entry.runtime_data.coordinator
     async with c.tracking_lock:
+        if c.unloading or _target_entry(hass, call).runtime_data.coordinator is not c:
+            raise ServiceValidationError("Mailbox is unloading")
         c._manual_tracking[number] = {  # noqa: SLF001
             "carrier": guess_carrier(number),
             "retailer": call.data.get("retailer") or None,
@@ -270,6 +272,8 @@ async def _handle_remove_tracking(hass: HomeAssistant, call: ServiceCall) -> Non
     entry = _target_entry(hass, call)
     c = entry.runtime_data.coordinator
     async with c.tracking_lock:
+        if c.unloading or _target_entry(hass, call).runtime_data.coordinator is not c:
+            raise ServiceValidationError("Mailbox is unloading")
         had_manual = c._manual_tracking.pop(number, None) is not None  # noqa: SLF001
         before = len(c._history)  # noqa: SLF001
         # Amazon history records are keyed by "order", not "number" (see
@@ -318,9 +322,19 @@ async def async_unload_entry(
     """Handle removal of an entry."""
     _LOGGER.debug("Attempting to unload sensors from the %s integration", DOMAIN)
 
-    unload_ok = await hass.config_entries.async_unload_platforms(
-        config_entry, PLATFORMS
-    )
+    coordinator = config_entry.runtime_data.coordinator
+    coordinator.unloading = True
+    unload_ok = False
+    try:
+        # Drain pending writes before another coordinator can read this store.
+        async with coordinator.tracking_lock:
+            pass
+        unload_ok = await hass.config_entries.async_unload_platforms(
+            config_entry, PLATFORMS
+        )
+    finally:
+        if not unload_ok:
+            coordinator.unloading = False
     if unload_ok:
         loaded = hass.data[DOMAIN]["loaded_entries"]
         loaded.pop(config_entry.entry_id, None)

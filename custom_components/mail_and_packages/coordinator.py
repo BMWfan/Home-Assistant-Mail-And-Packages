@@ -112,6 +112,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         self._manual_tracking: dict[str, dict] = {}
         self._tracking_loaded = False
         self._universal = UniversalTrackingShipper(hass, config)
+        self.unloading = False
         self.tracking_lock = asyncio.Lock()
         key = f"{DOMAIN}.tracking"
         if config_entry:
@@ -219,6 +220,8 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
     async def process_emails(self, hass: HomeAssistant, config: dict) -> dict:
         """Process emails and update sensors."""
         async with self.tracking_lock:
+            if self.unloading:
+                raise UpdateFailed("Mailbox is unloading")
             return await self._scan(hass, config)
 
     async def _scan(self, hass: HomeAssistant, config: dict) -> dict:

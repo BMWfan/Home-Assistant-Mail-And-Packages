@@ -1,5 +1,6 @@
 """Integration boundaries with synthetic mailboxes and no external providers."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -114,7 +115,17 @@ async def test_multiple_mailboxes_service_and_registry(
     assert not b.runtime_data.coordinator._manual_tracking
     await call("remove_tracking", config_entry_id=a.entry_id)
     assert not c._manual_tracking and c.data["universal_packages"] == 0
-    assert await hass.config_entries.async_unload(a.entry_id)
+    async with c.tracking_lock:
+        unload = hass.async_create_task(hass.config_entries.async_unload(a.entry_id))
+        await asyncio.sleep(0)
+        assert not unload.done()
+        pending = hass.async_create_task(
+            call("remove_tracking", config_entry_id=a.entry_id)
+        )
+        await asyncio.sleep(0)
+    assert await unload
+    with pytest.raises(ServiceValidationError):
+        await pending
     assert hass.services.has_service(DOMAIN, "add_tracking")
     assert await hass.config_entries.async_unload(b.entry_id)
     for service in ("add_tracking", "remove_tracking", "update_image"):
@@ -242,13 +253,19 @@ async def test_delivery_events_are_opt_in_and_count_only(hass):
     c.data = {"zpackages_delivered": 0, "zpackages_transit": 1}
     event = MailDeliveryEvent(c.config_entry, c)
     assert not event.entity_registry_enabled_default
+    writes = []
     with (
-        patch.object(event, "_trigger_event") as fire,
-        patch.object(event, "async_write_ha_state"),
+        patch.object(event, "_trigger_event", wraps=event._trigger_event) as fire,
+        patch.object(
+            event,
+            "async_write_ha_state",
+            side_effect=lambda: writes.append(event.state_attributes["event_type"]),
+        ),
     ):
         c.data = {"zpackages_delivered": 1, "zpackages_transit": 2, "secret": "omit"}
         event._handle_coordinator_update()
         event._handle_coordinator_update()
+        assert writes[:2] == ["package_delivered", "new_package_in_transit"]
         assert fire.call_count == 2
         assert fire.call_args_list[0].args == (
             "package_delivered",

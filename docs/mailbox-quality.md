@@ -25,7 +25,7 @@ is measured separately. No production mail, OAuth, or live carrier calls.
 
 Module | Lines before → after | Branches before → after
 ---|---:|---:
-__init__.py | 84.54% → 97.61% | 84.62% → 92.31%
+__init__.py | 84.54% → 96.83% | 84.62% → 90.91%
 application_credentials.py | 100.00% → 100.00% | 100.00% → 100.00%
 binary_sensor.py | 100.00% → 100.00% | 100.00% → 100.00%
 button.py | 95.83% → 95.83% | 100.00% → 100.00%
@@ -33,7 +33,7 @@ calendar.py | 60.27% → 100.00% | 31.25% → 100.00%
 camera.py | 90.09% → 99.70% | 90.57% → 94.23%
 config_flow.py | 89.85% → 98.66% | 86.61% → 95.16%
 const.py | 100.00% → 100.00% | 100.00% → 100.00%
-coordinator.py | 86.49% → 96.42% | 82.18% → 91.84%
+coordinator.py | 86.49% → 96.25% | 82.18% → 91.41%
 diagnostics.py | 100.00% → 100.00% | 100.00% → 100.00%
 entity.py | 100.00% → 100.00% | 100.00% → 100.00%
 event.py | 95.12% → 100.00% | 50.00% → 75.00%
@@ -59,7 +59,7 @@ utils/email.py | 100.00% → 100.00% | 97.62% → 97.62%
 utils/image.py | 100.00% → 100.00% | 94.23% → 94.23%
 utils/imap.py | 91.12% → 94.56% | 83.90% → 89.41%
 utils/shipper.py | 100.00% → 100.00% | 96.67% → 96.67%
-Total | 90.41% → 97.98% | 84.39% → 91.42%
+Total | 90.41% → 97.93% | 84.39% → 91.30%
 
 ## Release checklist
 
