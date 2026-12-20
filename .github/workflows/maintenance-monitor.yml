@@ -1,10 +1,8 @@
-name: Maintenance monitor (read-only)
+name: Maintenance monitor
 on:
   workflow_dispatch:
   schedule:
     - cron: '23 7 * * 1'
-  push:
-    branches: [feat/reusable-maintenance-monitor]
 permissions:
   contents: read
   actions: read
@@ -40,3 +38,22 @@ jobs:
         with:
           config: .github/maintenance-monitor.yml
           token: ${{ github.token }}
+  issues:
+    needs: report
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/master' && github.repository == 'BMWfan/Home-Assistant-Mail-And-Packages' && vars.MAINTENANCE_ISSUES == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: maintenance-report
+      - run: python3 .github/actions/maintenance-monitor/publish.py
+        env:
+          GH_TOKEN: ${{ github.token }}
