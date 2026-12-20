@@ -1,5 +1,9 @@
 # Guidelines for AI Coding Assistants (AGENTS.md)
 
+For implementation tasks use the [shared ADF skill](.agents/skills/adf/SKILL.md)
+and the pinned native session launcher. Apply the same checks to every coding
+agent. Record any unavailable native steps and retain all project gates.
+
 Welcome! This file provides a repository overview, architecture guidelines, developer environment setup, and styling/workflow standards for AI assistants contributing to this repository.
 
 ---
