@@ -241,3 +241,32 @@ async def test_get_status_batch_empty_list_skips_api():
 
     session.post.assert_not_called()
     assert result == {}
+
+
+@pytest.mark.parametrize(
+    ("http", "code", "auth", "limited"),
+    [
+        (401, 0, True, False),
+        (200, -18010011, True, False),
+        (429, 0, False, True),
+        (503, 0, False, False),
+    ],
+)
+async def test_auth_and_backoff(http, code, auth, limited):
+    """Stop requests on rejected credentials or throttling, not transient errors."""
+    session = _mock_session(
+        {"code": code}, status=http, raise_exc=OSError() if http == 503 else None
+    )
+    with patch(
+        "custom_components.mail_and_packages.tracking.seventeen_track.async_get_clientsession",
+        return_value=session,
+    ):
+        for method in ("register", "get_status_batch"):
+            client = SeventeenTrackClient(_make_hass(), "test")
+            await getattr(client, method)(["test"])
+            assert client.auth_failed is auth
+            assert client.rate_limited is limited
+            if auth or limited:
+                before = session.post.call_count
+                assert await client.get_status_batch(["test"]) == {}
+                assert session.post.call_count == before

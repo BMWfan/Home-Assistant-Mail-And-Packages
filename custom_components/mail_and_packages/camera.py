@@ -12,6 +12,7 @@ from homeassistant.components.camera import Camera
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, CONF_HOST
 from homeassistant.core import ServiceCall
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import MailAndPackagesConfigEntry, const
@@ -51,34 +52,19 @@ async def async_setup_entry(
 
     async def _update_image(service: ServiceCall) -> None:
         """Refresh camera image."""
-        _LOGGER.debug("Updating image: %s", service)
-        cameras = config.runtime_data.cameras
-        entity_id = None
-
-        if ATTR_ENTITY_ID in service.data:
-            entity_id = service.data[ATTR_ENTITY_ID]
-
-        # Update all cameras if no entity_id
-        if entity_id is None:
-            for cam in cameras:
-                await cam.update_file_path()
-
-        else:
-            for cam in cameras:
-                if cam.entity_id in entity_id:
+        targets = service.data.get(ATTR_ENTITY_ID)
+        for entry in list(hass.data[DOMAIN].get("loaded_entries", {}).values()):
+            for cam in entry.runtime_data.cameras:
+                if targets is None or cam.entity_id in targets:
                     await cam.update_file_path()
-        return True
 
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_UPDATE_IMAGE,
-        _update_image,
-        schema=vol.Schema(
-            {
-                vol.Optional(ATTR_ENTITY_ID): vol.Coerce(str),
-            },
-        ),
-    )
+    if not hass.services.has_service(DOMAIN, SERVICE_UPDATE_IMAGE):
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_UPDATE_IMAGE,
+            _update_image,
+            schema=vol.Schema({vol.Optional(ATTR_ENTITY_ID): cv.entity_ids}),
+        )
 
     if config.data.get(CONF_DHL_BRIEF_ENABLED):
         camera.append(DhlBriefCamera(hass, config, coordinator))

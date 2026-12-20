@@ -1,6 +1,5 @@
 """Mail and Packages Integration."""
 
-import asyncio
 import functools
 import logging
 
@@ -8,7 +7,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_RESOURCES
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
 from homeassistant.helpers import (
     config_validation as cv,
 )
@@ -155,37 +154,25 @@ async def async_setup_entry(
     # Setup the data coordinator
     coordinator = MailDataUpdateCoordinator(hass, config, config_entry)
 
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryAuthFailed:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"auth_failed:{config_entry.entry_id}",
+            is_fixable=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="auth_failed",
+            data={"entry_id": config_entry.entry_id},
+        )
+        raise
     config_entry.runtime_data = MailAndPackagesData(coordinator=coordinator, cameras=[])
-
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
-
-    # Fetch initial data so we have data when entities subscribe
-    await coordinator.async_refresh()
-
-    # Raise ConfigEntryNotReady if coordinator didn't update
-    if not coordinator.last_update_success:
-        if isinstance(coordinator.last_exception, ConfigEntryAuthFailed):
-            # Create a repairs issue for authentication failure
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                "auth_failed",
-                is_fixable=True,
-                severity=ir.IssueSeverity.ERROR,
-                translation_key="auth_failed",
-                data={"entry_id": config_entry.entry_id},
-            )
-            # Platforms were already forwarded above -- unload them before
-            # raising, or HA's setup retry forwards them a second time and
-            # every platform dies with "has already been setup!" (observed
-            # live: 246 repeats while scans were timing out).
-            await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS)
-            raise coordinator.last_exception
-        exc = coordinator.last_exception
-        detail = (str(exc) or type(exc).__name__) if exc else "unknown error"
-        _LOGGER.error("Error updating sensor data: %s", detail)
-        await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS)
-        raise ConfigEntryNotReady
+    loaded = hass.data[DOMAIN].setdefault("loaded_entries", {})
+    loaded[config_entry.entry_id] = config_entry
+    if hass.services.has_service(DOMAIN, "add_tracking"):
+        return True
 
     # Manual shipment add/remove -- gated behind a 17track API key, since
     # that's what gets a manually-added number its status/history at all
@@ -197,6 +184,7 @@ async def async_setup_entry(
         schema=vol.Schema(
             {
                 vol.Required("tracking_number"): cv.string,
+                vol.Optional("config_entry_id"): cv.string,
                 vol.Optional("retailer"): cv.string,
                 vol.Optional("memo"): cv.string,
             }
@@ -207,10 +195,30 @@ async def async_setup_entry(
         DOMAIN,
         "remove_tracking",
         functools.partial(_handle_remove_tracking, hass),
-        schema=vol.Schema({vol.Required("tracking_number"): cv.string}),
+        schema=vol.Schema(
+            {
+                vol.Required("tracking_number"): cv.string,
+                vol.Optional("config_entry_id"): cv.string,
+            }
+        ),
     )
 
     return True
+
+
+def _target_entry(hass: HomeAssistant, call: ServiceCall) -> MailAndPackagesConfigEntry:
+    """Never infer ownership from entry order or broadcast a private shipment."""
+    loaded = hass.data[DOMAIN]["loaded_entries"]
+    target = call.data.get("config_entry_id")
+    if (
+        target is None
+        and len(loaded) == 1
+        and len(hass.config_entries.async_entries(DOMAIN)) == 1
+    ):
+        return next(iter(loaded.values()))
+    if target not in loaded:
+        raise ServiceValidationError("Select one loaded mailbox with config_entry_id")
+    return loaded[target]
 
 
 async def _handle_add_tracking(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -218,15 +226,16 @@ async def _handle_add_tracking(hass: HomeAssistant, call: ServiceCall) -> None:
     number = call.data["tracking_number"].strip()
     if not number:
         return
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if not entry.data.get(CONF_17TRACK_API_KEY):
-            _LOGGER.warning(
-                "mail_and_packages.add_tracking: no 17track API key "
-                "configured on entry %s, ignoring",
-                entry.entry_id,
-            )
-            continue
-        c = entry.runtime_data.coordinator
+    entry = _target_entry(hass, call)
+    if not entry.data.get(CONF_17TRACK_API_KEY):
+        _LOGGER.warning(
+            "mail_and_packages.add_tracking: no 17track API key "
+            "configured on entry %s, ignoring",
+            entry.entry_id,
+        )
+        return
+    c = entry.runtime_data.coordinator
+    async with c.tracking_lock:
         c._manual_tracking[number] = {  # noqa: SLF001
             "carrier": guess_carrier(number),
             "retailer": call.data.get("retailer") or None,
@@ -245,16 +254,22 @@ async def _handle_add_tracking(hass: HomeAssistant, call: ServiceCall) -> None:
             for item in (c.data.get("universal_tracking_details") or [])
             if item.get("source") != "manual"
         ]
+        c.data["universal_packages"] = len(c.data["universal_tracking_details"])
         today_iso = dt_util.now().date().isoformat()
         await c._process_manual_tracking(c.data, entry.data, today_iso)  # noqa: SLF001
-        c.async_set_updated_data(c.data)
+        await c._async_save_tracking()  # noqa: SLF001
+        c.data["packages_history"] = len(c._history)  # noqa: SLF001
+        c.data["packages_history_details"] = list(c._history)  # noqa: SLF001
+        c.update_tracking_repair()
+        c.async_update_listeners()
 
 
 async def _handle_remove_tracking(hass: HomeAssistant, call: ServiceCall) -> None:
     """Remove a manually-tracked shipment or history entry by number."""
     number = call.data["tracking_number"].strip()
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        c = entry.runtime_data.coordinator
+    entry = _target_entry(hass, call)
+    c = entry.runtime_data.coordinator
+    async with c.tracking_lock:
         had_manual = c._manual_tracking.pop(number, None) is not None  # noqa: SLF001
         before = len(c._history)  # noqa: SLF001
         # Amazon history records are keyed by "order", not "number" (see
@@ -268,26 +283,18 @@ async def _handle_remove_tracking(hass: HomeAssistant, call: ServiceCall) -> Non
         ]
         had_history = len(c._history) != before  # noqa: SLF001
         if not (had_manual or had_history):
-            continue
+            return
 
         await c._async_save_tracking()  # noqa: SLF001
-        # had_manual means the number was still in the active manual
-        # list (a delivered manual number is popped from it already, see
-        # _process_manual_tracking), so it was still counted in
-        # universal_packages -- decrement to match the row we're
-        # dropping from universal_tracking_details below.
-        if had_manual:
-            c.data["universal_packages"] = max(
-                0, c.data.get("universal_packages", 0) - 1
-            )
         c.data["universal_tracking_details"] = [
             item
             for item in (c.data.get("universal_tracking_details") or [])
-            if item.get("number") != number
+            if item.get("number") != number or item.get("source") != "manual"
         ]
+        c.data["universal_packages"] = len(c.data["universal_tracking_details"])
         c.data["packages_history"] = len(c._history)  # noqa: SLF001
         c.data["packages_history_details"] = list(c._history)  # noqa: SLF001
-        c.async_set_updated_data(c.data)
+        c.async_update_listeners()
 
 
 async def async_remove_config_entry_device(  # pylint: disable-next=unused-argument
@@ -311,18 +318,15 @@ async def async_unload_entry(
     """Handle removal of an entry."""
     _LOGGER.debug("Attempting to unload sensors from the %s integration", DOMAIN)
 
-    unload_ok = all(
-        await asyncio.gather(
-            *[
-                hass.config_entries.async_forward_entry_unload(config_entry, platform)
-                for platform in PLATFORMS
-            ],
-        ),
+    unload_ok = await hass.config_entries.async_unload_platforms(
+        config_entry, PLATFORMS
     )
-
     if unload_ok:
-        _LOGGER.debug("Successfully removed sensors from the %s integration", DOMAIN)
-
+        loaded = hass.data[DOMAIN]["loaded_entries"]
+        loaded.pop(config_entry.entry_id, None)
+        if not loaded:
+            for service in ("add_tracking", "remove_tracking", "update_image"):
+                hass.services.async_remove(DOMAIN, service)
     return unload_ok
 
 

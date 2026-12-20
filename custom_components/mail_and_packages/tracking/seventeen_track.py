@@ -59,6 +59,7 @@ class SeventeenTrackClient:
             "Content-Type": "application/json",
         }
         self.auth_failed = False
+        self.rate_limited = False
 
     async def register(
         self,
@@ -97,6 +98,9 @@ class SeventeenTrackClient:
                     json=payload,
                     headers=self._headers,
                 ) as resp:
+                    if resp.status == 429:
+                        self.rate_limited = True
+                        return
                     if resp.status in _AUTH_ERROR_STATUS:
                         self.auth_failed = True
                         return
@@ -117,7 +121,7 @@ class SeventeenTrackClient:
         Newly registered numbers may return status_code=0 ("Unknown") until
         17track has fetched the carrier data, which usually takes one scan cycle.
         """
-        if not tracking_numbers:
+        if self.auth_failed or self.rate_limited or not tracking_numbers:
             return {}
         session = async_get_clientsession(self._hass)
         results: dict[str, dict[str, Any]] = {}
@@ -131,6 +135,9 @@ class SeventeenTrackClient:
                     json=payload,
                     headers=self._headers,
                 ) as resp:
+                    if resp.status == 429:
+                        self.rate_limited = True
+                        return results
                     if resp.status in _AUTH_ERROR_STATUS:
                         self.auth_failed = True
                         return results

@@ -137,7 +137,7 @@ async def _check_amazon_forwards(forwards: str, domain: str) -> tuple:
             if f"@{domain}" in email:
                 _LOGGER.error(
                     AMAZON_EMAIL_ERROR,
-                    email,
+                    "[redacted]",
                 )
 
         # No forwards
@@ -145,7 +145,7 @@ async def _check_amazon_forwards(forwards: str, domain: str) -> tuple:
             forwards = []
 
         else:
-            _LOGGER.error("Missing '@' in email address: %s", email)
+            _LOGGER.error("Missing '@' in email address")
             errors.append("invalid_email_format")
 
     if len(errors) == 0:
@@ -171,8 +171,6 @@ async def _check_forwarded_emails(user_input: dict[str, Any]) -> list[str]:
     """
     forwarded_emails = user_input[CONF_FORWARDED_EMAILS]
 
-    _LOGGER.debug("checking forwarded emails: '%s'", forwarded_emails)
-
     # No forwards
     if not forwarded_emails:
         _LOGGER.error(
@@ -190,9 +188,8 @@ async def _check_forwarded_emails(user_input: dict[str, Any]) -> list[str]:
 
     emails = [email.strip() for email in forwarded_emails.split(",")]
     for email in emails:
-        _LOGGER.debug("validating email address %s", email)
         if not validate_email_address(email):
-            _LOGGER.error("%s does not look like a valid email address", email)
+            _LOGGER.error("Invalid forwarded email address")
             errors.append("invalid_email_format")
             continue
 
@@ -200,7 +197,7 @@ async def _check_forwarded_emails(user_input: dict[str, Any]) -> list[str]:
         if domain in service_email_domains:
             _LOGGER.error(
                 FORWARDED_EMAIL_ERROR,
-                email,
+                "[redacted]",
             )
     if len(errors) == 0:
         return ["ok"]
@@ -380,7 +377,7 @@ async def _get_mailboxes(
         result = await account.list('""', '"*"')
         status = result.result
         folderlist = result.lines
-        _LOGGER.debug("Get mailbox status: %s folder list: %s", status, folderlist)
+        _LOGGER.debug("Get mailbox status: %s", status)
         mailboxes = []
         if status != "OK" or not isinstance(folderlist, list):
             _LOGGER.error("Error listing mailboxes ... using default")
@@ -1141,6 +1138,10 @@ class MailAndPackagesFlowHandler(
 
     async def async_step_seventeen_track(self, user_input=None):
         """Enter the 17track.net API key (setup) when the toggle is on."""
+        return await self._tracking_key_step(user_input, reconfigure=False)
+
+    async def _tracking_key_step(self, user_input, *, reconfigure: bool):
+        """Keep validation and rerouting identical in setup and reconfiguration."""
         self._errors = {}
         if user_input is not None:
             key = (user_input.get(CONF_17TRACK_API_KEY) or "").strip()
@@ -1149,9 +1150,11 @@ class MailAndPackagesFlowHandler(
                 self._errors[CONF_17TRACK_API_KEY] = "seventeen_track_required"
             else:
                 self._data[CONF_17TRACK_API_KEY] = key
+                if reconfigure:
+                    return await self._route_after_reconfig_2()
                 return await self._route_after_config_2()
         return self.async_show_form(
-            step_id="seventeen_track",
+            step_id="reconfig_seventeen_track" if reconfigure else "seventeen_track",
             data_schema=_get_schema_seventeen_track(user_input, self._data),
             errors=self._errors,
         )
@@ -1267,7 +1270,7 @@ class MailAndPackagesFlowHandler(
             self._errors, user_input = await _validate_user_input(self._data)
             if len(self._errors) == 0:
                 if self._data.get(CONF_DHL_BRIEF_ENABLED):
-                    return await self.async_step_dhl_brief_auth()
+                    return await self.async_step_config_dhl_brief_auth()
                 return self.async_create_entry(
                     title=f"Mail and Packages ({self._data[CONF_HOST]})",
                     data=self._data,
@@ -1418,20 +1421,7 @@ class MailAndPackagesFlowHandler(
 
     async def async_step_reconfig_seventeen_track(self, user_input=None):
         """Enter the 17track.net API key (reconfigure) when the toggle is on."""
-        self._errors = {}
-        if user_input is not None:
-            key = (user_input.get(CONF_17TRACK_API_KEY) or "").strip()
-            if not key:
-                # Toggle is on -> a key is mandatory.
-                self._errors[CONF_17TRACK_API_KEY] = "seventeen_track_required"
-            else:
-                self._data[CONF_17TRACK_API_KEY] = key
-                return await self._route_after_reconfig_2()
-        return self.async_show_form(
-            step_id="reconfig_seventeen_track",
-            data_schema=_get_schema_seventeen_track(user_input, self._data),
-            errors=self._errors,
-        )
+        return await self._tracking_key_step(user_input, reconfigure=True)
 
     async def async_step_reconfig_3(self, user_input=None):
         """Configure form step 2."""
@@ -1593,8 +1583,16 @@ class MailAndPackagesFlowHandler(
 
     # ------------------------------------------------------------------ DHL --
 
-    async def async_step_dhl_brief_auth(self, user_input=None):
+    async def async_step_config_dhl_brief_auth(self, user_input=None):
         """Exchange DHL authorization code for tokens (new setup)."""
+        return await self._dhl_step(user_input, reconfigure=False)
+
+    async def async_step_reconfig_dhl_brief_auth(self, user_input=None):
+        """Exchange DHL authorization code for tokens (reconfigure)."""
+        return await self._dhl_step(user_input, reconfigure=True)
+
+    async def _dhl_step(self, user_input, *, reconfigure):
+        """Exchange the verifier shown to this flow and rotate it after errors."""
         self._errors = {}
         if user_input is not None:
             raw = user_input.get("dhl_brief_code", "").strip()
@@ -1610,6 +1608,14 @@ class MailAndPackagesFlowHandler(
                 except Exception:  # noqa: BLE001
                     self._errors["dhl_brief_code"] = "invalid_auth"
             if not self._errors:
+                if reconfigure:
+                    self.hass.config_entries.async_update_entry(
+                        self._entry,
+                        data=self._data,
+                    )
+                    await self.hass.config_entries.async_reload(self._entry.entry_id)
+                    _LOGGER.debug("%s reconfigured (DHL).", DOMAIN)
+                    return self.async_abort(reason="reconfigure_successful")
                 return self.async_create_entry(
                     title=f"Mail and Packages ({self._data[CONF_HOST]})",
                     data=self._data,
@@ -1619,44 +1625,9 @@ class MailAndPackagesFlowHandler(
         # -- reusing one across attempts gets rejected by DHL as a replay.
         self._dhl_code_verifier = generate_code_verifier()
         return self.async_show_form(
-            step_id="config_dhl_brief_auth",
-            data_schema=vol.Schema({vol.Required("dhl_brief_code"): cv.string}),
-            description_placeholders={
-                "auth_url": get_auth_url(self._dhl_code_verifier)
-            },
-            errors=self._errors,
-        )
-
-    async def async_step_reconfig_dhl_brief_auth(self, user_input=None):
-        """Exchange DHL authorization code for tokens (reconfigure)."""
-        self._errors = {}
-        if user_input is not None:
-            raw = user_input.get("dhl_brief_code", "").strip()
-            code = extract_code(raw)
-            if not code:
-                self._errors["dhl_brief_code"] = "invalid_auth"
-            else:
-                try:
-                    tokens = await exchange_code(
-                        self.hass, code, self._dhl_code_verifier
-                    )
-                    self._data[CONF_DHL_BRIEF_TOKENS] = tokens
-                except Exception:  # noqa: BLE001
-                    self._errors["dhl_brief_code"] = "invalid_auth"
-            if not self._errors:
-                self.hass.config_entries.async_update_entry(
-                    self._entry,
-                    data=self._data,
-                )
-                await self.hass.config_entries.async_reload(self._entry.entry_id)
-                _LOGGER.debug("%s reconfigured (DHL).", DOMAIN)
-                return self.async_abort(reason="reconfigure_successful")
-
-        # A new PKCE code_verifier is minted every time the form is (re)shown
-        # -- reusing one across attempts gets rejected by DHL as a replay.
-        self._dhl_code_verifier = generate_code_verifier()
-        return self.async_show_form(
-            step_id="reconfig_dhl_brief_auth",
+            step_id="reconfig_dhl_brief_auth"
+            if reconfigure
+            else "config_dhl_brief_auth",
             data_schema=vol.Schema({vol.Required("dhl_brief_code"): cv.string}),
             description_placeholders={
                 "auth_url": get_auth_url(self._dhl_code_verifier)

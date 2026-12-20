@@ -33,6 +33,7 @@ async def async_setup_entry(
 class MailDeliveryEvent(CoordinatorEntity, EventEntity):
     """Fires when the delivered / in-transit package totals go up."""
 
+    _attr_entity_registry_enabled_default = False
     _attr_icon = "mdi:package-variant-closed-check"
     _attr_event_types = [EVENT_DELIVERED, EVENT_IN_TRANSIT]
 
@@ -43,8 +44,12 @@ class MailDeliveryEvent(CoordinatorEntity, EventEntity):
         self._entry_id = config.entry_id
         self._attr_name = f"{self._host} Delivery Event"
         self._attr_unique_id = f"event_{self._host}_delivery_{self._entry_id}"
-        self._prev_delivered: int | None = None
-        self._prev_transit: int | None = None
+        self._prev_delivered: int | None = (coordinator.data or {}).get(
+            "zpackages_delivered"
+        )
+        self._prev_transit: int | None = (coordinator.data or {}).get(
+            "zpackages_transit"
+        )
 
     @property
     def device_info(self) -> dict:
@@ -72,8 +77,13 @@ class MailDeliveryEvent(CoordinatorEntity, EventEntity):
         ):
             self._trigger_event(
                 EVENT_DELIVERED,
-                {"total": delivered, "new": delivered - self._prev_delivered},
+                {
+                    "schema_version": 1,
+                    "total": delivered,
+                    "new": delivered - self._prev_delivered,
+                },
             )
+            self.async_write_ha_state()
         if (
             isinstance(transit, int)
             and isinstance(self._prev_transit, int)
@@ -81,7 +91,11 @@ class MailDeliveryEvent(CoordinatorEntity, EventEntity):
         ):
             self._trigger_event(
                 EVENT_IN_TRANSIT,
-                {"total": transit, "new": transit - self._prev_transit},
+                {
+                    "schema_version": 1,
+                    "total": transit,
+                    "new": transit - self._prev_transit,
+                },
             )
 
         if isinstance(delivered, int):

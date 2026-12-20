@@ -171,10 +171,12 @@ class PackagesSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Return if entity is available."""
-        return self.coordinator.data is not None
+        return (
+            self.coordinator.last_update_success and self.coordinator.data is not None
+        )
 
     @property
-    def extra_state_attributes(self) -> str | None:  # noqa: C901
+    def extra_state_attributes(self) -> dict[str, Any]:  # noqa: C901
         """Return device specific state attributes."""
         attr = {}
         data = self.coordinator.data
@@ -194,6 +196,8 @@ class PackagesSensor(CoordinatorEntity, SensorEntity):
             if image_name := data.get(ATTR_IMAGE_NAME):
                 attr[ATTR_IMAGE] = image_name
         elif self.type == "universal_packages":
+            attr["tracking_schema_version"] = 1
+            attr["config_entry_id"] = self._unique_id
             if details := data.get("universal_tracking_details"):
                 attr["tracking_details"] = details
         elif self.type == "dhl_brief_anzahl":
@@ -359,4 +363,6 @@ class ImagePathSensors(CoordinatorEntity, SensorEntity):
     @property
     def available(self) -> bool:
         """Return if entity is available."""
-        return self.coordinator.data is not None
+        return (
+            self.coordinator.last_update_success and self.coordinator.data is not None
+        )
