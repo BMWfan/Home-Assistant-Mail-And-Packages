@@ -1,7 +1,7 @@
 # Agentic development in Mail and Packages
 
 Use [AGENTS.md](../AGENTS.md) and the [reviewed framework instructions](../.github/copilot-instructions.md)
-for Codex and Copilot. The [manifest](../.github/agentic-methodology-manifest.json)
+for all coding agents. The [manifest](../.github/agentic-methodology-manifest.json)
 identifies that instruction snapshot independently of the executable pilot.
 No private access is needed for ordinary development, CI or production.
 
@@ -37,6 +37,17 @@ Propose reusable lessons with evidence and a tested prevention in the PR.
 Verify approved lessons against current sources before reuse. No automatic
 policy changes, local lesson database, hooks or agent dispatch. Never include
 credentials, raw prompts, personal data or production documents.
+
+## Native coding sessions
+
+Use the repository's `.agents/skills/adf/SKILL.md` before editing. The same
+pinned package serves Codex and other terminal clients. The instruction
+manifest identifies the offline text only. Start the verified launcher with
+`bash scripts/check-framework-pilot.sh --native-session --help` for options.
+Use the private source setup below. Running without arguments retains the
+existing verification mode. Review permissions and gate inputs before a
+live pass. Returning to the previous pin and entry files restores the prior
+workflow. No application or production access is required.
 
 ## Optional framework check
 
