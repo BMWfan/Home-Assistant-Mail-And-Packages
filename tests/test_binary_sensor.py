@@ -4,7 +4,7 @@ import logging
 
 import pytest
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.mail_and_packages.const import DOMAIN
 from tests.conftest import resolve_entity_id

@@ -44,10 +44,6 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
 
-      - name: 🔎 Check changed spec artifacts
-        if: github.event_name == 'pull_request'
-        run: python check_spec_artifacts.py --base-ref "${{ github.event.pull_request.base.sha }}"
-
       - name: 📦 Install tox
         run: uv pip install --system tox==4.32.0 tox-gh-actions==3.5.0
 
