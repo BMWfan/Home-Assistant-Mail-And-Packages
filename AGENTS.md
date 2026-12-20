@@ -71,7 +71,7 @@ scripts/set-core-config.py`.
 
 - Für dieses Projekt (Home Assistant Custom Integration, kein Build-Schritt):
   - Syntax-/Build-Check: `python -m py_compile <geänderte .py-Dateien>`
-  - Tests: `uv run pytest` (bzw. `python -m pytest tests/ -q`; unter Windows nur via WSL/Linux lauffähig, da Home Assistant `fcntl` benötigt)
+  - Tests: `tox -e py314` (unter Windows nur via WSL/Linux lauffähig, da Home Assistant `fcntl` benötigt)
   - Linting: `ruff check .` und `ruff format --check .`
   - Type-Check: `mypy custom_components/mail_and_packages/`
 - Jede signifikante Änderung muss:
@@ -212,7 +212,7 @@ Open a draft PR against `test/all-features` for roadmap work. The card-side coun
 ### A. Pre-submission Checklist
 1. **Formatting & Linting**: `ruff check --fix . && ruff format .`
 2. **Type Safety**: `mypy custom_components/mail_and_packages/`
-3. **Unit Tests**: `uv run pytest`
+3. **Unit Tests**: `tox -e py314`
 4. **Pre-commit Hooks**: `pre-commit run --all-files`
 
 ### B. Pull Request Scope & Structure

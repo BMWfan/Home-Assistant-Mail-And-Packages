@@ -71,15 +71,8 @@ commit on `test/all-features` before this branch:
   Dependencies are complete: an AST cross-check of every external import
   against `manifest.json` found no gaps beyond the `anyio` one already
   fixed here, so the "there may be others" worry is settled.
-- **`pytest` runs.** Full suite: **657 passed in ~77s**. Recipe (the HA
-  image has no test deps, so use a throwaway container):
-  ```
-  docker compose run --rm --no-deps -v $PWD:/repo -w /repo --entrypoint sh homeassistant -c "
-    pip install -q pytest pytest-asyncio pytest-aiohttp \
-      pytest-homeassistant-custom-component freezegun aioresponses
-    python -m pytest tests/ --no-cov"
-  ```
-  `--no-cov` matters: the 90% fail-under threshold aborts any partial run.
+- **`pytest` runs.** Full suite: **657 passed in ~77s**.
+  For current tests, use [the isolated tox setup](CONTRIBUTING.md#run-tests-and-validation).
 - A fresh config entry used to crash setup with `KeyError: 'resources'`
   (fixed + covered here). Only new installs were affected; migrated
   entries carry the legacy key, which is also why no test caught it.

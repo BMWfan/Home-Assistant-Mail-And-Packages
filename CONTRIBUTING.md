@@ -59,7 +59,8 @@ tox
 
 Tox runs pytest, Ruff lint and format checks, and mypy in isolated environments.
 The Python 3.14 test environment pins Home Assistant and pytest-homeassistant
-to 2026.12.2. It checks dependency resolution before removing the vulnerable
+to 2026.12.2. Tox recreates this environment for each run so that it can
+check the original dependency graph before removing the vulnerable
 orjson distribution and verifies the meteorjson compatibility layer used by
 Home Assistant. Before pytest, tox runs a strict `pip-audit` scan of all
 installed distributions, including Home Assistant and the test dependencies.
