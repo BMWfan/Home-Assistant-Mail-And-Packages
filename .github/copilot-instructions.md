@@ -1,4 +1,4 @@
-# Agentic development methodology — 1.0.0-candidate
+# Agentic development methodology — 1.1.0-candidate
 
 This is instruction-only guidance. The consumer owns its product requirements,
 acceptance criteria, specifications, matrices, tests, architecture decisions,
@@ -106,3 +106,9 @@ it. Record a separate reflection only for a new failure, material review
 finding, or reusable security or architecture lesson, including a tested
 prevention; routine edits do not need one. Owner review and release decisions
 remain independent of this guidance.
+
+## Native coding sessions
+
+For implementation, follow the shared [ADF skill](.agents/skills/adf/SKILL.md)
+from the repository root. Use the pinned native runner when the session and
+approved checks support it. Record any unavailable checks explicitly.

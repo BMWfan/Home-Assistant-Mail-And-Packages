@@ -1,5 +1,9 @@
 # Mail and Packages
 
+For implementation tasks use the [shared ADF skill](.agents/skills/adf/SKILL.md)
+and the pinned native session launcher. Apply the same checks to every coding
+agent. Record any unavailable native steps and retain all project gates.
+
 ## Agentic development
 
 Follow the [framework instructions](.github/copilot-instructions.md) and
