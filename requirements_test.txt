@@ -12,12 +12,13 @@ pytest-socket==0.8.1
 pip-audit==2.10.1
 requests-mock==1.12.1
 respx==0.23.1
-syrupy==6.1.1
+syrupy==7.0.2
 paho-mqtt==2.1.0
-homeassistant==2026.11.0
+homeassistant==2026.12.2
+pytest-homeassistant==2026.12.2
 freezegun
 cython
 PyTurboJPEG
 ruff==0.15.0
-pycares>=5.0.0,<6.0.0  # Required by Home Assistant 2026.11's aiodns dependency
+pycares>=5.0.0,<6.0.0  # Required by Home Assistant's aiodns dependency
 mypy

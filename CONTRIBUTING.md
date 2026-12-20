@@ -58,7 +58,10 @@ tox
 ```
 
 Tox runs pytest, Ruff lint and format checks, and mypy in isolated environments.
-Before pytest, the Python 3.14 environment runs a strict `pip-audit` scan of all
+The Python 3.14 test environment pins Home Assistant and pytest-homeassistant
+to 2026.12.2. It checks dependency resolution before removing the vulnerable
+orjson distribution and verifies the meteorjson compatibility layer used by
+Home Assistant. Before pytest, tox runs a strict `pip-audit` scan of all
 installed distributions, including Home Assistant and the test dependencies.
 The pytest environment disables external sockets, allowing only loopback access
 for tests. For focused runs, use `tox -e py314 -- tests/test_init.py --no-cov`

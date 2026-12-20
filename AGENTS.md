@@ -126,15 +126,10 @@ This repository is a **Home Assistant Custom Integration** that connects to an I
 
 ## 2. Python Environment & Dependency Management
 
-- **Target Python Version**: **3.13 / 3.14**
-- **Environment Tooling**: **`uv`** is the standard tool for environment creation and dependency management.
-- To install test dependencies:
-  ```bash
-  uv pip install -r requirements_test.txt
-  uv pip install --no-deps pytest-homeassistant-custom-component==0.13.375
-  ```
-  The pytest helper is installed separately without dependencies to preserve the
-  pinned Home Assistant 2026.11.0 test environment.
+- Run `tox -e py314` with Python 3.14 as described in [CONTRIBUTING.md](CONTRIBUTING.md).
+- Home Assistant and its official pytest package are pinned to 2026.12.2.
+  Use the isolated tox environment to check dependencies, remove the vulnerable
+  orjson distribution, verify the meteorjson replacement and audit before tests.
 
 ## 3. Code Style, Linting & Type Checking
 
