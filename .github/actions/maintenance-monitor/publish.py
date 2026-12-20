@@ -10,10 +10,12 @@ REPO = "BMWfan/Home-Assistant-Mail-And-Packages"
 
 
 def api(*args):
+    """Call the GitHub CLI with explicit arguments."""
     return subprocess.check_output(["gh", "api", *args], text=True)
 
 
 def publish(report, request=api):
+    """Publish only actionable checks from this run."""
     if not report["success"] or report["project_sha"] != os.environ["GITHUB_SHA"]:
         raise ValueError("invalid report")
     endpoint = f"repos/{REPO}/issues"
@@ -39,7 +41,7 @@ def publish(report, request=api):
         if previous and previous["state"] == "closed":
             continue
         if not re.fullmatch(
-            r"https://(?:github.com|contributors.home-assistant.io|developers.home-assistant.io)/[a-zA-Z0-9./_~-]+",
+            r"https://(?:github\.com|contributors\.home-assistant\.io|developers\.home-assistant\.io)/[a-zA-Z0-9./_~-]+",
             item["url"],
         ):
             raise ValueError("invalid citation")

@@ -19,7 +19,7 @@ check is proposed automatically. Unknown impact and effort require review.
 | --- | --- | --- |
 | HA 2026.11.0 | 3.14 | Legacy paired card workflow |
 | HA 2026.12.2 | 3.14 | #35 synthetic multi-entry, migration, tracking and entity regression suite |
-| HA 2026.12.3 | >=3.14.2 | Stable observed in dry run. Re-run compatibility tests before adopting |
+| HA 2026.12.3 | >=3.14.2 | 686 tests passed on Python 3.14.8 with Core and pytest-homeassistant 2026.12.3 over the isolated 2026.12.2 dependency set |
 | Upstream 0.6.12, master and dev | n/a | #13 reviewed baseline. Verify every new delta against fork contracts |
 
 Run python -m unittest discover -s tests_maintenance after installing the

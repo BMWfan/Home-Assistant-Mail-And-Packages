@@ -17,16 +17,16 @@ class PipelineTests(unittest.TestCase):
     @patch.dict(os.environ, GITHUB_SHA="a" * 40, GITHUB_RUN_ID="12")
     def test_closed_issue_is_not_recreated_even_after_state_loss(self):
         config = configuration(
-            dict(id="upstream-pr", kind="pulls", repository="owner/repo")
+            {"id": "upstream-pr", "kind": "pulls", "repository": "owner/repo"}
         )
-        pull = dict(
-            title="IMAP breaking change @someone",
-            number=7,
-            head=dict(sha="c" * 40),
-            updated_at="today",
-            html_url="https://github.com/owner/repo/pull/7",
-            state="open",
-        )
+        pull = {
+            "title": "IMAP breaking change @someone",
+            "number": 7,
+            "head": {"sha": "c" * 40},
+            "updated_at": "today",
+            "html_url": "https://github.com/owner/repo/pull/7",
+            "state": "open",
+        }
 
         def fetch(url):
             return json.dumps([pull]).encode()
@@ -42,7 +42,15 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("Manual review", body)
         request.reset_mock()
         request.return_value = json.dumps(
-            [[dict(body=body, state="closed", user=dict(login="github-actions[bot]"))]]
+            [
+                [
+                    {
+                        "body": body,
+                        "state": "closed",
+                        "user": {"login": "github-actions[bot]"},
+                    }
+                ]
+            ]
         )
         repeated, _ = m.build_report(config, state, fetch)
         self.assertFalse(repeated["findings"])
@@ -52,12 +60,12 @@ class PipelineTests(unittest.TestCase):
         request.return_value = json.dumps(
             [
                 [
-                    dict(
-                        body=body,
-                        state="open",
-                        number=8,
-                        user=dict(login="github-actions[bot]"),
-                    )
+                    {
+                        "body": body,
+                        "state": "open",
+                        "number": 8,
+                        "user": {"login": "github-actions[bot]"},
+                    }
                 ]
             ]
         )
@@ -66,19 +74,22 @@ class PipelineTests(unittest.TestCase):
         publisher.publish(changed, request)
         self.assertIn("PATCH", request.call_args.args)
         self.assertIn(body, request.call_args.args[-1])
+        changed["actions"][0]["url"] = "https://contributorsxhome-assistant.io/blog/"
+        with self.assertRaisesRegex(ValueError, "invalid citation"):
+            publisher.publish(changed, request)
         pull["state"] = "closed"
         self.assertFalse(m.build_report(config, state, fetch)[0]["actions"])
 
     def test_default_drift_fails_closed(self):
         config = configuration(
-            dict(
-                id="repo",
-                kind="upstream",
-                repository="owner/repo",
-                ref="master",
-                verify_default=True,
-                reviewed="a" * 40,
-            )
+            {
+                "id": "repo",
+                "kind": "upstream",
+                "repository": "owner/repo",
+                "ref": "master",
+                "verify_default": True,
+                "reviewed": "a" * 40,
+            }
         )
         report, state = m.build_report(
             config, None, lambda url: b'{"default_branch":"main"}'

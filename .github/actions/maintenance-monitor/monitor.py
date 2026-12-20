@@ -145,25 +145,30 @@ def public_link(value):
     return value
 
 
+def pull_snapshot(source, fetch):
+    """Read recent upstream PR revisions."""
+    url = f"https://api.github.com/repos/{source['repository']}/pulls?state=all&sort=updated&per_page=30"
+    rows = json.loads(fetch(url))
+    if not isinstance(rows, list):
+        raise SourceError("invalid_pulls")
+    return [
+        {
+            "version": str(row["number"]),
+            "revision": row["head"]["sha"],
+            "title": row["title"],
+            "url": row["html_url"],
+            "published_at": row["updated_at"],
+            "status": row["state"],
+        }
+        for row in rows
+    ]
+
+
 def snapshot(source, fetch):
     """Read one configured adapter without inventing an upstream relationship."""
     kind = source["kind"]
     if kind == "pulls":
-        url = f"https://api.github.com/repos/{source['repository']}/pulls?state=all&sort=updated&per_page=30"
-        rows = json.loads(fetch(url))
-        if not isinstance(rows, list):
-            raise SourceError("invalid_pulls")
-        return [
-            dict(
-                version=str(row["number"]),
-                revision=row["head"]["sha"],
-                title=row["title"],
-                url=row["html_url"],
-                published_at=row["updated_at"],
-                status=row["state"],
-            )
-            for row in rows
-        ]
+        return pull_snapshot(source, fetch)
     if kind == "release":
         url = (
             f"https://api.github.com/repos/{source['repository']}/releases?per_page=20"
@@ -278,7 +283,7 @@ def feed_snapshot(source, fetch):
 
 
 def signals(text):
-    """Fixed vocabulary only. Never copy release body text into an issue."""
+    """Use a fixed vocabulary. Never copy release body text into an issue."""
     return [
         word
         for word in (
@@ -352,7 +357,7 @@ def build_report(config, previous, fetch, now=None):
                     set(terms) - {"breaking", "deprecat", "remov"}
                 )
                 if source["kind"] == "feed" and re.search(
-                    r"\b(vacuum|multicast|ingress)\b", record["title"], re.I
+                    r"\b(vacuum|multicast|ingress)\b", record["title"], re.IGNORECASE
                 ):
                     relevant = False
                 actionable = (
