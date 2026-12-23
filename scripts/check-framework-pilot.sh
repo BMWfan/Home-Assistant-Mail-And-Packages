@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/.."
-if (( $# )) && [[ "$1" != --native-session ]]; then
-  echo 'Expected --native-session or no arguments' >&2
-  exit 2
-fi
-# Reserve stdout for the native protocol, including during setup.
+# All CLI entry points share the same verified installation.
+mode=check
 if (( $# )); then
+  case "$1" in
+    --native-session) mode=native ;;
+    --preflight) mode=preflight ;;
+    --guidance) mode=guidance ;;
+    *) echo 'Expected --native-session, --preflight, --guidance or no arguments' >&2; exit 2 ;;
+  esac
+  shift
+  # Keep structured output separate from setup diagnostics.
   exec 3>&1 1>&2
 fi
 
 # Owner-approved revision; the RC version alone does not establish identity.
 set +x
-framework_commit_sha256=aa94f6dbf9cd6969a979596233d0c1647c0c05a188fd08a0ea7cd61bc69a2809
+framework_commit_sha256=8d47fcbb5f641876ef9394e59f5e7418eab5d37e604141f534e0ecdd64dad8d6
 framework_version=0.3.0rc2
-guidance_sha256=5081ac9bed4bea6e540ee0fcab74c5f18d8b386a741ed5995aa0a597ac67dfea
-python_version=3.14.8
+guidance_sha256=587523d95415bc7d55ac9e392eed5c67e69aa66d0a76c894307a0a63d910e2da
+python_version=3.12
 : "${FRAMEWORK_GIT_URL:?Set FRAMEWORK_GIT_URL to the approved HTTPS or local Git URL}"
 case "$FRAMEWORK_GIT_URL" in
   https://*|file:///*) ;;
@@ -31,7 +38,10 @@ framework_commit="$FRAMEWORK_COMMIT"
 pilot_dir="$(mktemp -d)"
 trap 'rm -rf -- "$pilot_dir"' EXIT
 
-# Keep the private package out of the Mail and Packages development and runtime environments.
+# Keep the private package and its cache out of consumer development and runtime environments.
+export UV_CACHE_DIR="$pilot_dir/cache"
+export UV_PYTHON_DOWNLOADS=never
+export GIT_TERMINAL_PROMPT=0
 uv venv --quiet --python "$python_version" "$pilot_dir/venv"
 GIT_TERMINAL_PROMPT=0 uv pip install --quiet --no-deps --python "$pilot_dir/venv/bin/python" \
   "agentic-development-framework @ git+$FRAMEWORK_GIT_URL@$framework_commit" >/dev/null 2>&1 ||
@@ -137,7 +147,7 @@ with TemporaryDirectory() as directory:
 
 handover = Handover(
     status="passed",
-    scope="synthetic Mail and Packages fixture",
+    scope="synthetic consumer framework fixture",
     completed=(
         "Missing tasks rejected",
         "Corrected plan accepted and stale evidence rejected",
@@ -146,7 +156,7 @@ handover = Handover(
     ),
     open_items=(),
     risks=(),
-    next_falsifiable_test="Run ordinary Mail and Packages product checks separately",
+    next_falsifiable_test="Run ordinary consumer product checks separately",
     limitations=("Synthetic fixture only; no live provider or agent discovery",),
 )
 assert json.loads(handover.to_json())["status"] == "passed"
@@ -158,9 +168,14 @@ fi
 echo "PASS: installed framework and bundled guidance identity"
 echo "PASS: correction, escaping-symlink control, objective evidence, and handover"
 
-# Only the verified central package handles native tasks. No provider dispatch.
-if (( $# )); then
-  shift
+# Only the verified central package handles native tasks/diagnostics.
+# No provider dispatch; preserve module exit codes and isolate stdout.
+if [[ "$mode" != check ]]; then
   unset FRAMEWORK_GIT_URL FRAMEWORK_COMMIT
-  "$pilot_dir/venv/bin/python" -IB -m agentic_development_framework.native "$@" >&3 3>&-
+  case "$mode" in
+    native) module=native ;;
+    preflight) module=preflight ;;
+    guidance) module=guidance ;;
+  esac
+  "$pilot_dir/venv/bin/python" -IB -m "agentic_development_framework.$module" "$@" >&3 3>&-
 fi

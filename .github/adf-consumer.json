@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "framework": "agentic-development-framework",
+  "auto_update": true,
+  "launcher": "scripts/check-framework-pilot.sh",
+  "pin_mode": "sha256",
+  "sync_bootstrap": false
+}
