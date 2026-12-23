@@ -164,6 +164,12 @@ def test_get_decoded_subject_multiple_encoded_parts():
     assert get_decoded_subject(msg) == "Ihre Sendung ist unterwegs \U0001f69a"
 
 
+def test_get_decoded_subject_unfolds_header():
+    """Plain folded mail subjects match the same as unfolded text."""
+    msg = email.message_from_string("Subject: a package to pick up\n 123456\n\n")
+    assert get_decoded_subject(msg) == "a package to pick up 123456"
+
+
 def test_get_decoded_subject_from_html_title():
     """Test get_decoded_subject falls back to HTML title when Subject is missing."""
     msg = email.message_from_string(
@@ -456,10 +462,3 @@ async def test_download_amazon_img_data_too_large_after_download(
         mock_save.assert_not_called()
 
     assert "Amazon image exceeds size limit after download" in caplog.text
-
-
-
-def test_get_decoded_subject_unfolds_header():
-    """Plain folded mail subjects match the same as unfolded text."""
-    msg = email.message_from_string("Subject: a package to pick up\n 123456\n\n")
-    assert get_decoded_subject(msg) == "a package to pick up 123456"
