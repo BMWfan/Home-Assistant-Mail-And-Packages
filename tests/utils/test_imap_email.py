@@ -2240,7 +2240,9 @@ async def test_selectfolder_rejected_clears_cached_folder(reply):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("fetcher", [email_fetch, email_fetch_headers, email_fetch_text])
+@pytest.mark.parametrize(
+    "fetcher", [email_fetch, email_fetch_headers, email_fetch_text]
+)
 async def test_folder_fetch_stops_after_rejected_select(fetcher):
     """A rejected SELECT must never fetch from the previous mailbox."""
     account = AsyncMock()
