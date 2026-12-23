@@ -15,7 +15,7 @@ respx==0.23.1
 syrupy==7.0.2
 paho-mqtt==2.1.0
 homeassistant==2026.12.2
-pytest-homeassistant==2026.12.2
+pytest-homeassistant[bluetooth]==2026.12.2
 freezegun
 cython
 PyTurboJPEG
