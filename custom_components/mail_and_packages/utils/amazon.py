@@ -70,7 +70,7 @@ DOMAIN_LANG_MAP = {
 
 
 def filter_amazon_strings(strings: list[str], domain: str) -> list[str]:
-    """Filter list of strings based on the domain language."""
+    """Keep base English and the configured marketplace language strings."""
     all_mapped_strings = []
     for lang_list in DOMAIN_LANG_MAP.values():
         all_mapped_strings.extend(lang_list)
@@ -85,10 +85,7 @@ def filter_amazon_strings(strings: list[str], domain: str) -> list[str]:
         mapped_for_domain = DOMAIN_LANG_MAP[domain]
         domain_strings = [s for s in strings if any(m in s for m in mapped_for_domain)]
 
-    # Only amazon.ca and unmapped domains (like .com, .co.uk) should use base English strings
-    if domain in DOMAIN_LANG_MAP and domain != "amazon.ca":
-        return list(dict.fromkeys(domain_strings))
-
+    # Marketplace domain does not dictate email language.
     return list(dict.fromkeys(base_strings + domain_strings))
 
 
@@ -108,7 +105,7 @@ def get_decoded_subject(msg: email.message.Message) -> str:
                 decoded_parts.append(subject_bytes.decode("utf-8", "ignore"))
             else:
                 decoded_parts.append(str(subject_bytes))
-        return "".join(decoded_parts)
+        return re.sub(r"\r?\n[ \t]*", " ", "".join(decoded_parts))
 
     body = get_email_body(msg)
     if not body:
@@ -388,8 +385,9 @@ def _extract_hub_code(
     subject_pattern: str,
 ) -> str:
     """Extract Amazon Hub code from email body or subject."""
-    # Check subject first
-    if (found := re.compile(subject_pattern).search(subject)) is not None:
+    # Unfold a subject passed directly from a mail header as well.
+    unfolded_subject = re.sub(r"\r?\n[ \t]*", " ", subject or "")
+    if (found := re.compile(subject_pattern).search(unfolded_subject)) is not None:
         return found.group(3)
 
     # Check body

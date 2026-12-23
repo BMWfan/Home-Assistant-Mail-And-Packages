@@ -261,9 +261,9 @@ def test_filter_amazon_strings_branches():
     assert result == ["order-update@"]
 
     # Test with mapped domain (.de)
-    # Should only return German strings
+    # Keep English alongside German strings
     result = filter_amazon_strings(test_list, "amazon.de")
-    assert result == ["versandbestaetigung@"]
+    assert result == ["order-update@", "versandbestaetigung@"]
 
     # Test with amazon.ca
     # Should return both English and French strings
@@ -456,3 +456,10 @@ async def test_download_amazon_img_data_too_large_after_download(
         mock_save.assert_not_called()
 
     assert "Amazon image exceeds size limit after download" in caplog.text
+
+
+
+def test_get_decoded_subject_unfolds_header():
+    """Plain folded mail subjects match the same as unfolded text."""
+    msg = email.message_from_string("Subject: a package to pick up\n 123456\n\n")
+    assert get_decoded_subject(msg) == "a package to pick up 123456"

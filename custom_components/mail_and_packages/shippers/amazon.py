@@ -560,7 +560,8 @@ class AmazonShipper(Shipper):
                 address_list,
                 today,
                 search_subject,
-                body=AMAZON_HUB_BODY,
+                # IMAP BODY is a literal substring search, not a regex engine.
+                # Extract the code from the fetched message instead.
                 header=forwarding_header,
             )
             if server_response == "OK" and data[0] is not None:
@@ -680,4 +681,7 @@ class AmazonShipper(Shipper):
                                 orders.extend(found)
                             if found := order_pattern.findall(subject):
                                 orders.extend(found)
-        return {AMAZON_EXCEPTION: count, AMAZON_EXCEPTION_ORDER: orders}
+        return {
+            AMAZON_EXCEPTION: count,
+            AMAZON_EXCEPTION_ORDER: list(dict.fromkeys(orders)),
+        }
