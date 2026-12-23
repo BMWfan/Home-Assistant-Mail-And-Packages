@@ -28,7 +28,9 @@ python .github/actions/maintenance-monitor/monitor.py --config .github/maintenan
 No production HA or mailbox is required.
 
 Issue creation is off by default. Only owner-enabled scheduled runs on master
-can use the separate issues-write job. Set the repository Actions variable
+can use the separate issues-write job. The gate checks the original BMWfan
+repository ID `1275515912`, not its mutable name, so repository renames cannot
+disable the approved schedule or enable writes in a different repository. Set the repository Actions variable
 MAINTENANCE_ISSUES to true to opt in after reviewing the dry run. Remove it to
 stop writes. The first run may include current relevant feed entries. Stable
 source URL markers match bot-created issues including closed ones. A new PR
