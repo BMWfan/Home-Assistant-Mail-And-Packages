@@ -1,0 +1,47 @@
+name: Pillow source qualification
+on:
+  push:
+    branches: [verify/pillow-cve-2026-137940]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.14'
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: python-pillow/Pillow
+          ref: f1d7ae17507a9131ee5f7599dd045a6ef4d40e08
+          path: candidate
+          persist-credentials: false
+      - name: Build exact upstream source in an isolated environment
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08"
+          python -m venv "$RUNNER_TEMP/probe"
+          echo "$RUNNER_TEMP/probe/bin" >> "$GITHUB_PATH"
+          source "$RUNNER_TEMP/probe/bin/activate"
+          python -m pip install ./candidate pytest pip-audit==2.10.1
+          python -c "import PIL; print(PIL.__version__, PIL.__file__); assert PIL.__version__ == '13.1.0.dev0'"
+          python -m pip check
+      - name: Upstream ImageMath regression suite
+        run: |
+          cp candidate/Tests/test_imagemath_lambda_eval.py "$RUNNER_TEMP/test_math.py"
+          python -m pytest -q "$RUNNER_TEMP/test_math.py"
+      - name: Test Home Assistant constraints without modifying the environment
+        if: always()
+        run: |
+          python -m pip install --dry-run "homeassistant==2026.12.2" ./candidate
+      - name: Strict PyPI audit of the actual installed environment
+        if: always()
+        run: pip-audit --local --strict --timeout 15 --progress-spinner off
