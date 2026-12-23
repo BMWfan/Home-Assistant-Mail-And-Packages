@@ -1225,7 +1225,5 @@ async def test_amazon_hub_new_subject_and_markup(hass):
         result = await shipper.process(AsyncMock(), "today", AMAZON_HUB)
     assert result[AMAZON_HUB] == 1
     assert result[AMAZON_HUB_CODE] == ["123456"]
-    assert any(
-        call.args[3] == "a package to pick up" for call in search.call_args_list
-    )
+    assert any(call.args[3] == "a package to pick up" for call in search.call_args_list)
     assert all(not call.kwargs.get("body") for call in search.call_args_list)
