@@ -51,7 +51,7 @@ workflow. No application or production access is required.
 
 ## Optional framework check
 
-For framework changes use Bash, Git, sha256sum, uv, Python 3.14.8 and the
+For framework changes use Bash, Git, sha256sum, uv, Python 3.12 (ADF launcher only; product CI is unchanged) and the
 approved build dependencies. Set FRAMEWORK_COMMIT privately to the approved
 full lowercase Git revision. Its SHA-256 digest is checked before installation.
 Keep the revision, clone URL and raw installation logs out of public evidence.
@@ -82,3 +82,17 @@ candidate and previous pin in separate environments. Record results in the PR.
 To undo a pin update revert its commit. To undo the migration, revert
 the entire PR (all commits in reverse order if merged individually). No
 application data migration or runtime rollback is needed.
+
+## Qualified launcher refresh
+
+The development-only launcher also supports `--preflight` and `--guidance`.
+Use the independent, reviewed private framework checkout's
+`docs/NATIVE-SESSIONS.md` before using these modes. Hard/shared time or
+iteration limits require an actual host-confirmed remaining allocation;
+stop if a required capability is blocked or missing. Preserve the review
+reserve. Do not invent token counters or drop a constraint on retry.
+The launcher requires an installed Python 3.12, blocks automatic Python
+downloads and uses a disposable cache. This does not change the Home
+Assistant or Node product test matrix. Keep the private revision and
+credential material out of public evidence. Normal product checks and
+owner review remain required.

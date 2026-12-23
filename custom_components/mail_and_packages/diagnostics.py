@@ -23,6 +23,9 @@ REDACT_KEYS = {
     "access_token",
     "refresh_token",
     "id_token",
+    "expires_at",
+    "expires_in",
+    "auth_implementation",
     "dhl_brief_tokens",
     "seventeen_track_api_key",
 }

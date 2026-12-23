@@ -164,6 +164,12 @@ def test_get_decoded_subject_multiple_encoded_parts():
     assert get_decoded_subject(msg) == "Ihre Sendung ist unterwegs \U0001f69a"
 
 
+def test_get_decoded_subject_unfolds_header():
+    """Plain folded mail subjects match the same as unfolded text."""
+    msg = email.message_from_string("Subject: a package to pick up\n 123456\n\n")
+    assert get_decoded_subject(msg) == "a package to pick up 123456"
+
+
 def test_get_decoded_subject_from_html_title():
     """Test get_decoded_subject falls back to HTML title when Subject is missing."""
     msg = email.message_from_string(
@@ -188,7 +194,7 @@ def test_amazon_email_addresses_various_fwds():
 async def test_download_amazon_img_success(hass, tmp_path):
     """Test download_amazon_img success path (Lines 174-185)."""
 
-    img_url = "https://example.com/test.jpg"
+    img_url = "https://us-prod-temp.s3.amazonaws.com/test.jpg"
     img_path = str(tmp_path)
     img_name = "test.jpg"
 
@@ -216,7 +222,7 @@ async def test_download_amazon_img_client_error(hass, tmp_path, caplog):
     """Test download_amazon_img with aiohttp error (Line 184)."""
 
     caplog.set_level("ERROR")
-    img_url = "https://example.com/test.jpg"
+    img_url = "https://us-prod-temp.s3.amazonaws.com/test.jpg"
     img_path = str(tmp_path)
     img_name = "test.jpg"
 
@@ -261,9 +267,9 @@ def test_filter_amazon_strings_branches():
     assert result == ["order-update@"]
 
     # Test with mapped domain (.de)
-    # Should only return German strings
+    # Keep English alongside German strings
     result = filter_amazon_strings(test_list, "amazon.de")
-    assert result == ["versandbestaetigung@"]
+    assert result == ["order-update@", "versandbestaetigung@"]
 
     # Test with amazon.ca
     # Should return both English and French strings
@@ -356,7 +362,7 @@ def test_get_email_body_attribute_error():
 @pytest.mark.asyncio
 async def test_download_amazon_img_non_200_status(hass, tmp_path):
     """Test download_amazon_img returns early when HTTP status is not 200 (line 220)."""
-    img_url = "https://example.com/test.jpg"
+    img_url = "https://us-prod-temp.s3.amazonaws.com/test.jpg"
     img_path = str(tmp_path)
     img_name = "test.jpg"
 
@@ -379,7 +385,7 @@ async def test_download_amazon_img_non_200_status(hass, tmp_path):
 @pytest.mark.asyncio
 async def test_download_amazon_img_non_image_content_type(hass, tmp_path):
     """Test download_amazon_img returns early when content-type is not image (line 223)."""
-    img_url = "https://example.com/test.jpg"
+    img_url = "https://us-prod-temp.s3.amazonaws.com/test.jpg"
     img_path = str(tmp_path)
     img_name = "test.jpg"
 
@@ -403,7 +409,7 @@ async def test_download_amazon_img_non_image_content_type(hass, tmp_path):
 @pytest.mark.asyncio
 async def test_download_amazon_img_content_length_too_large(hass, tmp_path, caplog):
     """Test download_amazon_img returns early when content-length exceeds limit (lines 226-230)."""
-    img_url = "https://example.com/test.jpg"
+    img_url = "https://us-prod-temp.s3.amazonaws.com/test.jpg"
     img_path = str(tmp_path)
     img_name = "test.jpg"
 
@@ -434,7 +440,7 @@ async def test_download_amazon_img_data_too_large_after_download(
     hass, tmp_path, caplog
 ):
     """Test download_amazon_img discards data exceeding size limit after download (lines 233-236)."""
-    img_url = "https://example.com/test.jpg"
+    img_url = "https://us-prod-temp.s3.amazonaws.com/test.jpg"
     img_path = str(tmp_path)
     img_name = "test.jpg"
 
@@ -456,3 +462,42 @@ async def test_download_amazon_img_data_too_large_after_download(
         mock_save.assert_not_called()
 
     assert "Amazon image exceeds size limit after download" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://us-prod-temp.s3.amazonaws.com/image.jpg",
+        "https://example.com/image.jpg",
+        "https://us-prod-temp.s3.amazonaws.com@example.com/image.jpg",
+        "https://user@us-prod-temp.s3.amazonaws.com/image.jpg",
+        "https://us-prod-temp.s3.amazonaws.com:8443/image.jpg",
+        "https://us-prod-temp.s3.amazonaws.com.example.com/image.jpg",
+        "https://us-prod-temp.s3.amazonaws.com:bad/image.jpg",
+    ],
+)
+async def test_download_amazon_img_rejects_unapproved_urls(hass, tmp_path, url):
+    """Reject unapproved destinations before opening a network session."""
+    with patch("aiohttp.ClientSession") as session:
+        await download_amazon_img(url, str(tmp_path), "test.jpg", hass)
+        session.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_download_amazon_img_does_not_follow_redirects(hass, tmp_path):
+    """An approved regional URL cannot redirect to an unapproved host."""
+    response = AsyncMock()
+    response.status = 302
+    response.headers = {"location": "https://example.com/image.jpg"}
+    request = MagicMock()
+    request.__aenter__.return_value = response
+    with (
+        patch("aiohttp.ClientSession.get", return_value=request) as get,
+        patch("custom_components.mail_and_packages.utils.amazon.io_save_file") as save,
+    ):
+        url = "https://de-prod-temp.s3.eu-central-1.amazonaws.com/image.jpg"
+        await download_amazon_img(url, str(tmp_path), "test.jpg", hass)
+        assert str(get.call_args.args[0]) == url
+        assert get.call_args.kwargs == {"allow_redirects": False}
+        save.assert_not_called()

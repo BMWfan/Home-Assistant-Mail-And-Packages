@@ -7,6 +7,19 @@ Read AGENTS.md, the active task and the acceptance checks. Use the existing
 session and its actual permissions. Prefer the native runner for bounded edits.
 Do not start a nested agent. Do not copy the framework into application code.
 
+Reuse before build. Check the affected behavior against native support and
+reviewed upstream options. Replace before duplicating only with evidence of
+equivalence, safe licensing and rollback. For a small fix a local check suffices.
+
+For shared or hard limits, first run the installed framework's offline
+`python -IB -m agentic_development_framework.preflight` as described in
+`docs/NATIVE-SESSIONS.md`. Include every required capability. Stop on blocked
+or missing checks. Use only a host-confirmed remaining allocation, deduct
+elapsed work, and pass the time, iteration and no-progress limits to the native command.
+For the last iteration use `--max-iterations 1 --no-progress-limit 1`. Keep the
+chosen model. A plan cannot authorize a switch, private review or external
+memory. Never grant permissions by abbreviation.
+
 1. Locate the project's verified launcher in scripts/check-framework.sh or
    scripts/check-framework-pilot.sh. Use the documented private source and pin.
    For framework development use the locked environment and
