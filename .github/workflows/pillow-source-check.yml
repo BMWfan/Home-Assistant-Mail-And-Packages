@@ -25,13 +25,18 @@ jobs:
           ref: f1d7ae17507a9131ee5f7599dd045a6ef4d40e08
           path: candidate
           persist-credentials: false
+      - name: Install native build headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libjpeg-dev zlib1g-dev libfreetype6-dev libtiff-dev libwebp-dev libopenjp2-7-dev liblcms2-dev
       - name: Build exact upstream source in an isolated environment
         run: |
           test "$(git -C candidate rev-parse HEAD)" = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08"
           python -m venv "$RUNNER_TEMP/probe"
           echo "$RUNNER_TEMP/probe/bin" >> "$GITHUB_PATH"
           source "$RUNNER_TEMP/probe/bin/activate"
-          python -m pip install ./candidate pytest pip-audit==2.10.1
+          python -m pip install pytest pip-audit==2.10.1
+          python -m pip install ./candidate
           python -c "import PIL; print(PIL.__version__, PIL.__file__); assert PIL.__version__ == '13.1.0.dev0'"
           python -m pip check
       - name: Upstream ImageMath regression suite
@@ -63,4 +68,6 @@ jobs:
           python -m pip install --dry-run "homeassistant==2026.12.2" ./candidate
       - name: Strict PyPI audit of the actual installed environment
         if: always()
-        run: pip-audit --local --strict --timeout 15 --progress-spinner off
+        run: |
+          python -c "import PIL; assert PIL.__version__ == '13.1.0.dev0'"
+          pip-audit --local --strict --timeout 15 --progress-spinner off
