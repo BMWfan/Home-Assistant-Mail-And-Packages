@@ -171,6 +171,8 @@ def resize_images(images: list, width: int, height: int) -> list:
             img_path = Path(image_path)
             with img_path.open("rb") as fd_img:
                 img = Image.open(fd_img)
+                # GIF cannot retain the EXIF orientation of the source photo.
+                img = ImageOps.exif_transpose(img)
                 img.thumbnail((width, height), resample=Image.Resampling.LANCZOS)
                 img = ImageOps.pad(
                     img,

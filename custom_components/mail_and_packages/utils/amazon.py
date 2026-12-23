@@ -14,6 +14,7 @@ from typing import Any
 import aiohttp
 import dateparser
 from aioimaplib import IMAP4_SSL
+from yarl import URL
 
 from custom_components.mail_and_packages.const import (
     AMAZON_DELIVERED_SUBJECT,
@@ -306,12 +307,15 @@ async def download_amazon_img(
     hass: Any,
 ) -> None:
     """Download image from url."""
+    url = _allowed_image_url(img_url)
+    if url is None:
+        return
     img_path = Path(img_path) / "amazon"
     filepath = img_path / img_name
     timeout = aiohttp.ClientTimeout(total=30)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         try:
-            async with session.get(img_url.replace("&amp;", "&")) as resp:
+            async with session.get(url, allow_redirects=False) as resp:
                 if resp.status != 200:
                     return
                 content_type = resp.headers.get("content-type", "")
@@ -346,7 +350,25 @@ _AMAZON_IMG_HOST_RE = re.compile(
 
 def _is_amazon_delivery_image_host(host: str) -> bool:
     """Return True if host is a known Amazon delivery-photo bucket."""
-    return host in AMAZON_IMG_LIST or bool(_AMAZON_IMG_HOST_RE.match(host))
+    return host in AMAZON_IMG_LIST or bool(_AMAZON_IMG_HOST_RE.fullmatch(host))
+
+
+def _allowed_image_url(candidate: str) -> URL | None:
+    """Validate the actual request URL while retaining regional photo support."""
+    try:
+        url = URL(candidate.replace("&amp;", "&"))
+        if (
+            url.scheme != "https"
+            or not url.raw_host
+            or not _is_amazon_delivery_image_host(url.raw_host)
+            or url.port != 443
+            or url.raw_user is not None
+            or url.raw_password is not None
+        ):
+            return None
+    except ValueError:
+        return None
+    return url
 
 
 async def get_amazon_image_urls(
@@ -370,13 +392,16 @@ async def get_amazon_image_urls(
                     if part.get_content_type() != "text/html":
                         continue
                     part_payload = part.get_payload(decode=True)
+                    if not isinstance(part_payload, (bytes, bytearray)):
+                        continue
                     part_content = part_payload.decode("utf-8", "ignore")
                     found = pattern.findall(part_content)
                     for url in found:
-                        if not _is_amazon_delivery_image_host(url[1]):
-                            continue
                         full_url = url[0] + url[1] + url[2]
-                        if full_url not in urls:
+                        if (
+                            full_url not in urls
+                            and _allowed_image_url(full_url) is not None
+                        ):
                             urls.append(full_url)
     return urls
 
