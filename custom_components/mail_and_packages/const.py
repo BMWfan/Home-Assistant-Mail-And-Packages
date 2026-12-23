@@ -183,7 +183,7 @@ AMAZON_SHIPMENT_TRACKING = [
 AMAZON_SHIPMENT_SUBJECT = [
     "Shipped:",
     "Enviado:",
-    "Out for delivery:",
+    "Out for delivery",  # With a colon or an item count before the colon.
     # German (amazon.de): "Versendet:" = shipped, "In Zustellung:" = out for delivery
     "Versendet:",
     "In Zustellung:",
