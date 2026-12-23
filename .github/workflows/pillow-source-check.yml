@@ -1,11 +1,11 @@
 name: Pillow source qualification
 on:
-  push:
-    branches: [verify/pillow-cve-2026-137940]
+  pull_request:
 permissions:
   contents: read
 jobs:
   source:
+    if: github.head_ref == 'verify/pillow-cve-2026-137940' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -38,6 +38,25 @@ jobs:
         run: |
           cp candidate/Tests/test_imagemath_lambda_eval.py "$RUNNER_TEMP/test_math.py"
           python -m pytest -q "$RUNNER_TEMP/test_math.py"
+      - name: Exercise repository image resize with synthetic input
+        run: |
+          python - <<'PY'
+          import ast, logging, tempfile
+          from pathlib import Path
+          from PIL import Image, ImageOps
+          path = Path("custom_components/mail_and_packages/utils/image.py")
+          tree = ast.parse(path.read_text())
+          fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "resize_images")
+          _LOGGER = logging.getLogger("probe")
+          exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"))
+          with tempfile.TemporaryDirectory() as tmp:
+              src = Path(tmp) / "sample.png"
+              Image.new("RGB", (43, 26), "red").save(src)
+              out, = resize_images([str(src)], 20, 20)
+              with Image.open(out) as img:
+                  img.load()
+                  assert (img.format, img.size) == ("GIF", (20, 20))
+          PY
       - name: Test Home Assistant constraints without modifying the environment
         if: always()
         run: |
