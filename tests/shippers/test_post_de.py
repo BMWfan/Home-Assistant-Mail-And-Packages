@@ -1,5 +1,6 @@
 """Tests for Post DE Briefankündigung shipper."""
 
+import datetime as dt
 import io
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -12,7 +13,10 @@ from custom_components.mail_and_packages.const import (
     CONF_DURATION,
     CONF_FORWARDING_HEADER,
 )
-from custom_components.mail_and_packages.shippers.post_de import PostDEShipper
+from custom_components.mail_and_packages.shippers.post_de import (
+    PostDEShipper,
+    _is_previous_day,
+)
 from custom_components.mail_and_packages.utils.cache import EmailCache
 
 
@@ -283,15 +287,15 @@ async def test_post_de_forwarding_header_mode(hass):
 
 @pytest.mark.asyncio
 async def test_post_de_ignores_since_date(hass):
-    """Test PostDEShipper ignores since_date and uses current date for search."""
+    """Test PostDEShipper ignores since_date and uses the previous date for search."""
     shipper = PostDEShipper(hass, {"image_path": "test/"})
     mock_account = AsyncMock()
     mock_account.search.return_value = MagicMock(result="OK", lines=[])
 
     with (
         patch(
-            "custom_components.mail_and_packages.shippers.post_de.get_formatted_date",
-            return_value="15-Jun-2026",
+            "custom_components.mail_and_packages.shippers.post_de.get_today",
+            return_value=dt.date(2026, 6, 15),
         ),
         patch(
             "custom_components.mail_and_packages.shippers.post_de.email_search",
@@ -305,8 +309,8 @@ async def test_post_de_ignores_since_date(hass):
             EmailCache(mock_account),
             since_date="01-Jun-2026",
         )
-        # Search date should be current formatted date (15-Jun-2026), ignoring since_date
-        assert mock_search.call_args.kwargs["date"] == "15-Jun-2026"
+        # Search yesterday, still ignoring the caller-provided since_date.
+        assert mock_search.call_args.kwargs["date"] == "14-Jun-2026"
 
 
 @pytest.mark.asyncio
@@ -698,3 +702,20 @@ async def test_post_de_unidentified_format(hass):
     ):
         result = await shipper.process(mock_account, "today", "post_de_mail")
         assert result["post_de_mail"] == 0
+
+
+@pytest.mark.parametrize(
+    ("date_header", "expected"),
+    [
+        ("Sun, 14 Jun 2026 12:00:00", True),
+        ("Mon, 15 Jun 2026 00:01:00", False),
+        ("invalid", False),
+        (None, False),
+    ],
+)
+def test_post_de_filter_previous_day(date_header, expected):
+    """Yesterday's search window must not count dated stale mail."""
+    msg = MIMEText("notice")
+    if date_header:
+        msg["Date"] = date_header
+    assert _is_previous_day(msg, dt.date(2026, 6, 15)) is expected

@@ -90,3 +90,19 @@ async def test_device_diagnostics_handles_empty_coordinator_data(hass):
     )
 
     assert await async_get_device_diagnostics(hass, entry, None) == {}
+
+
+@pytest.mark.asyncio
+async def test_config_entry_diagnostics_redacts_nested_oauth_metadata(hass):
+    """All upstream token metadata is redacted alongside credential keys."""
+    nested = {
+        "access_token": "fake",
+        "refresh_token": "fake",
+        "id_token": "fake",
+        "expires_at": 123,
+        "expires_in": 456,
+        "auth_implementation": "example",
+    }
+    entry = MockConfigEntry(domain=DOMAIN, data={"oauth": nested})
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["config"]["data"]["oauth"] == dict.fromkeys(nested, "**REDACTED**")

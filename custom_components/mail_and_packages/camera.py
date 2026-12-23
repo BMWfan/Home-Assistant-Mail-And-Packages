@@ -152,6 +152,21 @@ class MailCam(CoordinatorEntity, Camera):
         self._last_delivery_images: list[str] | None = None
         self._is_generic: bool = True
 
+    @property
+    def content_type(self) -> str:
+        """Advertise the MIME type of the served image, including a fallback."""
+        path = getattr(self, "_cached_image_path", None) or getattr(
+            self, "_file_path", None
+        )
+        extension = Path(path).suffix.lower() if path else ""
+        return {".gif": "image/gif", ".png": "image/png"}.get(
+            extension, "image/jpeg"
+        )
+
+    @content_type.setter
+    def content_type(self, value: str) -> None:
+        """Accept Camera.__init__'s default assignment without overriding MIME."""
+
     async def async_camera_image(
         self,
         width: int | None = None,

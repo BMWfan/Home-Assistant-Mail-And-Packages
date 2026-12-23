@@ -1062,6 +1062,7 @@ SENSOR_DATA = {
         ],
         "subject": [
             "Ein Brief kommt in Kürze bei Ihnen an",
+            "Ein Brief kommt in",
             "Ein Brief ist unterwegs zu Ihnen",
         ],
     },
