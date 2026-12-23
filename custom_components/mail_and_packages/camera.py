@@ -159,9 +159,7 @@ class MailCam(CoordinatorEntity, Camera):
             self, "_file_path", None
         )
         extension = Path(path).suffix.lower() if path else ""
-        return {".gif": "image/gif", ".png": "image/png"}.get(
-            extension, "image/jpeg"
-        )
+        return {".gif": "image/gif", ".png": "image/png"}.get(extension, "image/jpeg")
 
     @content_type.setter
     def content_type(self, value: str) -> None:
