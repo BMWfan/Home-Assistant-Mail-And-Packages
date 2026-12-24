@@ -777,3 +777,23 @@ async def test_process_with_cache(hass):
     ):
         result = await shipper.process(mock_account, "today", "usps_mail", cache=cache)
         assert result[ATTR_COUNT] == 0  # "No mail today"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("filename", ["../outside.jpg", "/outside.jpg", "mail.jpg"])
+async def test_extract_jpeg_attachment_ignores_supplied_path(hass, tmp_path, filename):
+    """Attachment names must not determine where files are written."""
+    shipper = USPSShipper(hass, {})
+    part = MagicMock()
+    part.get_filename.return_value = filename
+    part.get_payload.return_value = b"data"
+    with patch(
+        "custom_components.mail_and_packages.shippers.usps.random_filename",
+        return_value="safe.jpg",
+    ):
+        count, images = await shipper._extract_jpeg_attachment(
+            part, str(tmp_path), 0, []
+        )
+    assert count == 1
+    assert images == [str(tmp_path / "safe.jpg")]
+    assert (tmp_path / "safe.jpg").read_bytes() == b"data"
