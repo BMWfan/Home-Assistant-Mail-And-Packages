@@ -4,6 +4,7 @@ import logging
 
 import pytest
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.mail_and_packages.const import DOMAIN
@@ -211,3 +212,39 @@ def hash_side_effect(value):
     if "no_deliveries.jpg" in value:
         return "633d7356947ffc643c50b76a1852f92427f4dca9"
     return "133d7356947fec542c50b76b1856f92427f5dca9"
+
+
+@pytest.mark.asyncio
+async def test_binary_sensor_failed_refresh_and_recovery(
+    hass,
+    mock_imap_no_email,
+    entity_registry: er.EntityRegistry,
+):
+    """Do not present a cached update as current after a refresh failure."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="imap.test.email",
+        data=FAKE_CONFIG_DATA,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = resolve_entity_id(
+        entity_registry, entry.entry_id, "binary_sensor", "usps_update"
+    )
+    entity_registry.async_update_entity(entity_id, disabled_by=None)
+    await hass.config_entries.async_forward_entry_unload(entry, "binary_sensor")
+    await hass.config_entries.async_forward_entry_setups(entry, ["binary_sensor"])
+    await hass.async_block_till_done()
+
+    coordinator = entry.runtime_data.coordinator
+    cached = {**coordinator.data, "usps_update": True}
+    coordinator.async_set_updated_data(cached)
+    assert hass.states.get(entity_id).state == "on"
+
+    coordinator.async_set_update_error(UpdateFailed("Synthetic mailbox failure"))
+    assert coordinator.data is cached
+    assert hass.states.get(entity_id).state == "unavailable"
+
+    coordinator.async_set_updated_data({**cached, "usps_update": False})
+    assert hass.states.get(entity_id).state == "off"
