@@ -955,7 +955,9 @@ SENSOR_DATA = {
         "email": ["NotificationService@purolator.com"],
         "subject": ["Purolator - Your shipment has been picked up"],
     },
-    "purolator_tracking": {"pattern": [r"\b(?:[A-Z]{3}\d{9}|\d{12,15})\b"]},
+    "purolator_tracking": {
+        "pattern": [r"(?<![A-Za-z0-9])(?:[A-Z]{3}\d{9}|\d{12,15})(?![A-Za-z0-9])"]
+    },
     # Intelcom
     "intelcom_delivered": {
         "email": [

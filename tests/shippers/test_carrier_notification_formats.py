@@ -1,6 +1,7 @@
 """Regression tests for existing carrier notification formats from upstream."""
 
 import re
+from email import message_from_bytes
 from email.message import EmailMessage
 from unittest.mock import MagicMock
 
@@ -44,6 +45,13 @@ from custom_components.mail_and_packages.utils.shipper import _find_tracking_in_
             "delivered",
             "NotificationService@purolator.com",
             "Purolator - Your shipment is delivered 123456789012",
+            "123456789012",
+        ),
+        (
+            "purolator",
+            "packages",
+            "NotificationService@purolator.com",
+            "Purolator - Your shipment has been picked up 123456789012",
             "123456789012",
         ),
         (
@@ -96,6 +104,7 @@ def test_carrier_notification_formats(hass, carrier, status, sender, subject, tr
     account = MagicMock(host="imap.example.invalid")
     record = _FetchRecord(sender, subject, {}, None)
     wrong_sender = _FetchRecord("sender@example.invalid", subject, {}, None)
+    unrelated = _FetchRecord(sender, "Monthly newsletter", {}, None)
     for candidate in ("delivered", "delivering", "packages"):
         queries = shipper.collect_queries(
             account, "24-Dec-2026", [f"{carrier}_{candidate}"]
@@ -104,6 +113,7 @@ def test_carrier_notification_formats(hass, carrier, status, sender, subject, tr
             candidate == status
         )
         assert not any(_query_matches_record(q, wrong_sender) for q in queries)
+        assert not any(_query_matches_record(q, unrelated) for q in queries)
 
     message = EmailMessage()
     message["Subject"] = subject
@@ -118,3 +128,14 @@ def test_purolator_rejects_partial_tracking_ids(value):
     message["Subject"] = value
     pattern = re.compile(SENSOR_DATA["purolator_tracking"]["pattern"][0])
     assert _find_tracking_in_subject(message, pattern) is None
+
+@pytest.mark.parametrize("tracking", ["ABC123456789", "123456789012"])
+def test_purolator_encoded_subject_tracking(tracking):
+    """Preserve extraction from raw RFC2047 Q-encoded bilingual subjects."""
+    raw = (
+        f"Subject: =?UTF-8?Q?Purolator_shipment_{tracking}:_?=\r\n"
+        " =?UTF-8?Q?Votre_colis_a_=C3=A9t=C3=A9_livr=C3=A9?=\r\n\r\n"
+    )
+    message = message_from_bytes(raw.encode("ascii"))
+    pattern = re.compile(SENSOR_DATA["purolator_tracking"]["pattern"][0])
+    assert _find_tracking_in_subject(message, pattern) == tracking
