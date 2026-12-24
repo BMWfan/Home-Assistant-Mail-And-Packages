@@ -326,7 +326,7 @@ async def test_login_protocol_state_error():
 async def test_selectfolder_success():
     """Test selectfolder success branch."""
     mock_acc = AsyncMock()
-    mock_acc.select.return_value = MagicMock()
+    mock_acc.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     result = await selectfolder(mock_acc, "INBOX")
     assert result is True
@@ -1282,6 +1282,7 @@ async def test_selectfolder_caching():
 
     # Select different folder - should call select
     mock_account._current_folder = "INBOX"
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     res = await selectfolder(mock_account, "Junk")
     assert res is True
     mock_account.select.assert_called_once_with("Junk")
@@ -1339,7 +1340,7 @@ async def test_email_search_sequential_fallback():
 
     # Mock list/select calls in selectfolder
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     result = await email_search(
         mock_account, ["test@example.com"], "25-Mar-2026", subject="Test"
@@ -1362,7 +1363,7 @@ async def test_email_fetch_folder_prefix():
 
     # Mock list/select/uid
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"RFC822", b"body"])
     mock_account.uid.return_value = mock_res
 
@@ -1415,7 +1416,7 @@ async def test_email_search_sequential_fallback_spaced_folder():
     mock_res2 = MagicMock(result="OK", lines=[b"55"])
     mock_account.uid_search.side_effect = [mock_res1, mock_res2]
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     result = await email_search(
         mock_account, ["test@example.com"], "25-Mar-2026", subject="Test"
@@ -1463,7 +1464,7 @@ async def test_email_fetch_spaced_folder_selects_decoded_name():
     mock_account = AsyncMock()
     mock_account._current_folder = "INBOX"
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"RFC822", b"body"])
     mock_account.uid.return_value = mock_res
 
@@ -1483,7 +1484,7 @@ async def test_email_fetch_batch_spaced_folder_groups_decoded():
     mock_account.host = "imap.gmail.com"
     mock_account._current_folder = None
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"RFC822", b"body"])
     mock_account.uid.return_value = mock_res
 
@@ -1502,7 +1503,7 @@ async def test_email_fetch_headers_spaced_folder_selects_decoded_name():
     mock_account = AsyncMock()
     mock_account._current_folder = "INBOX"
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"Subject: hi", b")"])
     mock_account.uid.return_value = mock_res
 
@@ -1522,7 +1523,7 @@ async def test_email_fetch_text_spaced_folder_selects_decoded_name():
     mock_account.host = "imap.gmail.com"
     mock_account._current_folder = "INBOX"
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"body text", b")"])
     mock_account.uid.return_value = mock_res
 
@@ -1540,7 +1541,7 @@ async def test_email_fetch_headers_folder_prefix():
     mock_account._current_folder = "INBOX"
 
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"Subject: Hello"])
     mock_account.uid.return_value = mock_res
 
@@ -1561,7 +1562,7 @@ async def test_email_fetch_text_folder_prefix():
     mock_account._current_folder = "INBOX"
 
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_res = MagicMock(result="OK", lines=[b"text body"])
     mock_account.uid.return_value = mock_res
 
@@ -1580,7 +1581,7 @@ async def test_email_fetch_batch_folder_prefix():
     mock_account._current_folder = "INBOX"
 
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     # Mock fetch results for different folders
     mock_res1 = MagicMock(result="OK", lines=[b"body1"])
@@ -1652,7 +1653,7 @@ async def test_email_search_sequential_fallback_no_capping(caplog):
     # Mock uid_search response for each folder
     mock_res = MagicMock(result="OK", lines=[b"1001"])
     mock_account.uid_search.return_value = mock_res
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     result = await email_search(
         mock_account, ["test@example.com"], "25-Mar-2026", subject="Test"
@@ -1729,7 +1730,7 @@ async def test_execute_single_search_capability_exception():
     mock_res = MagicMock(result="OK", lines=[b"1001"])
     mock_account.uid_search.return_value = mock_res
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     res = await _execute_single_search(mock_account, "ALL")
     # Should perform sequential fallback
@@ -1771,7 +1772,7 @@ async def test_execute_single_search_sequential_failures():
         assert res == [b"Junk/1001"]
 
     # Case 2: selectfolder succeeds, but uid_search raises OSError
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_account.uid_search.side_effect = OSError("Socket error")
     with patch(
         "custom_components.mail_and_packages.utils.imap.selectfolder",
@@ -1830,7 +1831,7 @@ async def test_email_fetch_failures():
     mock_account = AsyncMock()
     mock_account._current_folder = "INBOX"
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     mock_account.uid.side_effect = OSError("Fetch failed")
 
@@ -1853,7 +1854,7 @@ async def test_email_fetch_batch_edge_cases():
     mock_account = AsyncMock()
     mock_account._current_folder = "INBOX"
     mock_account.list.return_value = MagicMock()
-    mock_account.select.return_value = MagicMock()
+    mock_account.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     # Case 1: Mixed prefixed and non-prefixed UIDs (covers line 471)
     # Grouping should assign None folder for "1001", and "Junk" for "Junk/2001"
@@ -1986,7 +1987,7 @@ async def test_execute_single_search_sequential_timeout_error():
     mock_imap._folders = ["INBOX", "Junk"]
     mock_imap._current_folder = None
     mock_imap.has_capability.return_value = False
-    mock_imap.select.return_value = MagicMock()
+    mock_imap.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_imap.uid_search.side_effect = TimeoutError()
     with pytest.raises(TimeoutError):
         await _execute_single_search(mock_imap, "SEARCH_QUERY")
@@ -2075,7 +2076,7 @@ async def test_execute_single_search_sequential_hang_raises_timeout(monkeypatch)
     mock_imap._folders = ["INBOX", "Junk"]
     mock_imap._current_folder = None
     mock_imap.has_capability.return_value = False
-    mock_imap.select.return_value = MagicMock()
+    mock_imap.select.return_value = MagicMock(result="OK", lines=[b"1"])
 
     async def _hang(*args, **kwargs):
         await asyncio.sleep(10)
@@ -2113,7 +2114,7 @@ async def test_email_fetch_prefixed_timeout_error():
     """Test email_fetch folder-prefixed path propagates TimeoutError."""
     mock_imap = AsyncMock()
     mock_imap._current_folder = "INBOX"
-    mock_imap.select.return_value = MagicMock()
+    mock_imap.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_imap.uid.side_effect = TimeoutError()
     with pytest.raises(TimeoutError):
         await email_fetch(mock_imap, b"Junk/1001")
@@ -2133,7 +2134,7 @@ async def test_email_fetch_headers_prefixed_timeout_error():
     """Test email_fetch_headers folder-prefixed path propagates TimeoutError."""
     mock_imap = AsyncMock()
     mock_imap._current_folder = "INBOX"
-    mock_imap.select.return_value = MagicMock()
+    mock_imap.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_imap.uid.side_effect = TimeoutError()
     with pytest.raises(TimeoutError):
         await email_fetch_headers(mock_imap, b"Junk/1001")
@@ -2153,7 +2154,7 @@ async def test_email_fetch_text_prefixed_timeout_error():
     """Test email_fetch_text folder-prefixed path propagates TimeoutError."""
     mock_imap = AsyncMock()
     mock_imap._current_folder = "INBOX"
-    mock_imap.select.return_value = MagicMock()
+    mock_imap.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_imap.uid.side_effect = TimeoutError()
     with pytest.raises(TimeoutError):
         await email_fetch_text(mock_imap, b"Junk/1001")
@@ -2182,7 +2183,7 @@ async def test_email_fetch_batch_prefixed_timeout_error():
     """Test email_fetch_batch folder-prefixed path propagates TimeoutError."""
     mock_imap = AsyncMock()
     mock_imap._current_folder = "INBOX"
-    mock_imap.select.return_value = MagicMock()
+    mock_imap.select.return_value = MagicMock(result="OK", lines=[b"1"])
     mock_imap.uid.side_effect = TimeoutError()
     with pytest.raises(TimeoutError):
         await email_fetch_batch(mock_imap, [b"Junk/1001", b"Junk/1002"])
@@ -2219,3 +2220,45 @@ async def test_email_search_body_threshold():
     )
     search_query = mock_imap.search.call_args.args[0]
     assert "BODY" not in search_query
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reply",
+    [("NO", [b"unknown folder"]), MagicMock(result="BAD"), None],
+)
+async def test_selectfolder_rejected_clears_cached_folder(reply):
+    """Do not mark unconfirmed mailboxes as selected."""
+    account = AsyncMock()
+    account._current_folder = "INBOX"
+    account.select.return_value = reply
+    assert not await selectfolder(account, "Archive")
+    assert account._current_folder is None
+    account.select.return_value = ("OK", [])
+    assert await selectfolder(account, "INBOX")
+    assert account.select.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fetcher", [email_fetch, email_fetch_headers, email_fetch_text]
+)
+async def test_folder_fetch_stops_after_rejected_select(fetcher):
+    """A rejected SELECT must never fetch from the previous mailbox."""
+    account = AsyncMock()
+    account._current_folder = "INBOX"
+    account.select.return_value = ("NO", [])
+    assert await fetcher(account, b"Archive/42") == ("BAD", [])
+    account.uid.assert_not_awaited()
+    account.fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_batch_fetch_stops_after_rejected_select():
+    """Reject the batch rather than returning data from the wrong folder."""
+    account = AsyncMock()
+    account._current_folder = "INBOX"
+    account.select.return_value = ("NO", [])
+    assert await email_fetch_batch(account, [b"Archive/42"]) == ("BAD", [])
+    account.uid.assert_not_awaited()
+    account.fetch.assert_not_awaited()

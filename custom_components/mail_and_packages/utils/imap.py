@@ -229,9 +229,17 @@ async def selectfolder(account: IMAP4_SSL, folder: str) -> bool:
     encoded_folder = encode_imap_utf7(folder)
     quoted_folder = quote_folder(encoded_folder)
 
+    # A rejected or interrupted SELECT can leave the connection unselected.
+    account._current_folder = None  # noqa: SLF001
     try:
         async with asyncio.timeout(IMAP_COMMAND_TIMEOUT):
-            await account.select(quoted_folder)
+            response = await account.select(quoted_folder)
+        result = getattr(response, "result", None) or (
+            response[0] if isinstance(response, (tuple, list)) and response else None
+        )
+        if result != "OK":
+            _LOGGER.error("Error selecting folder %s: SELECT rejected", folder)
+            return False
     except TimeoutError:
         raise
     except (AioImapException, OSError) as err:
@@ -1086,7 +1094,8 @@ async def email_fetch(account: IMAP4_SSL, num, parts: str = "(RFC822)") -> tuple
     num_str = num.decode() if isinstance(num, bytes) else str(num)
     if "/" in num_str:
         folder, num_str = num_str.rsplit("/", 1)
-        await selectfolder(account, decode_folder_ref(folder))
+        if not await selectfolder(account, decode_folder_ref(folder)):
+            return ("BAD", [])
         try:
             res = await account.uid("FETCH", num_str, parts)
         except TimeoutError:
@@ -1113,7 +1122,8 @@ async def email_fetch_headers(account: IMAP4_SSL, num) -> tuple:
     num_str = num.decode() if isinstance(num, bytes) else str(num)
     if "/" in num_str:
         folder, num_str = num_str.rsplit("/", 1)
-        await selectfolder(account, decode_folder_ref(folder))
+        if not await selectfolder(account, decode_folder_ref(folder)):
+            return ("BAD", [])
         try:
             res = await account.uid("FETCH", num_str, "(BODY[HEADER.FIELDS (SUBJECT)])")
         except TimeoutError:
@@ -1143,7 +1153,8 @@ async def email_fetch_text(account: IMAP4_SSL, num, parts: str = "(BODY[1])") ->
     num_str = num.decode() if isinstance(num, bytes) else str(num)
     if "/" in num_str:
         folder, num_str = num_str.rsplit("/", 1)
-        await selectfolder(account, decode_folder_ref(folder))
+        if not await selectfolder(account, decode_folder_ref(folder)):
+            return ("BAD", [])
         try:
             res = await account.uid("FETCH", num_str, parts)
         except TimeoutError:
@@ -1213,8 +1224,8 @@ async def email_fetch_batch(  # noqa: C901
     overall_result = "OK"
 
     for folder, folder_nums in folder_to_nums.items():
-        if folder is not None:
-            await selectfolder(account, folder)
+        if folder is not None and not await selectfolder(account, folder):
+            return ("BAD", [])
 
         num_list_str = ",".join(folder_nums)
         try:
