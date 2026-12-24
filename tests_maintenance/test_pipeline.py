@@ -4,7 +4,10 @@ import importlib.util
 import json
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
+
+import yaml
 
 from test_monitor import PATH, configuration, m
 
@@ -14,6 +17,27 @@ spec.loader.exec_module(publisher)
 
 
 class PipelineTests(unittest.TestCase):
+    def test_issue_writer_is_bound_to_original_repository_identity(self):
+        workflow_path = (
+            Path(__file__).resolve().parents[1]
+            / ".github/workflows/maintenance-monitor.yml"
+        )
+        workflow = yaml.load(workflow_path.read_text(), Loader=yaml.BaseLoader)
+        issues = workflow["jobs"]["issues"]
+        self.assertEqual(
+            issues["if"],
+            "github.event_name == 'schedule' && "
+            "github.ref == 'refs/heads/master' && "
+            "github.repository_owner == 'BMWfan' && "
+            "github.repository_id == '1275515912' && "
+            "vars.MAINTENANCE_ISSUES == 'true'",
+        )
+        self.assertEqual(issues["needs"], "report")
+        self.assertEqual(issues["permissions"]["issues"], "write")
+        self.assertEqual(
+            workflow["permissions"], {"contents": "read", "actions": "read"}
+        )
+
     @patch.dict(os.environ, GITHUB_SHA="a" * 40, GITHUB_RUN_ID="12")
     def test_closed_issue_is_not_recreated_even_after_state_loss(self):
         config = configuration(

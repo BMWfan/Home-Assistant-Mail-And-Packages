@@ -40,7 +40,7 @@ jobs:
           token: ${{ github.token }}
   issues:
     needs: report
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/master' && github.repository == 'BMWfan/Home-Assistant-Mail-And-Packages' && vars.MAINTENANCE_ISSUES == 'true'
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/master' && github.repository_owner == 'BMWfan' && github.repository_id == '1275515912' && vars.MAINTENANCE_ISSUES == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
