@@ -8,6 +8,7 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass
+from email.errors import HeaderParseError
 from email.header import decode_header
 from urllib.parse import quote, unquote
 
@@ -596,8 +597,12 @@ def _decode_mime_header(value: str) -> str:
     """Decode a possibly MIME-encoded (RFC 2047) header value to plain text."""
     if not value:
         return ""
+    try:
+        parts = decode_header(value)
+    except HeaderParseError:
+        return ""
     decoded = []
-    for part_bytes, encoding in decode_header(value):
+    for part_bytes, encoding in parts:
         if isinstance(part_bytes, bytes):
             try:
                 decoded.append(part_bytes.decode(encoding or "utf-8", "ignore"))

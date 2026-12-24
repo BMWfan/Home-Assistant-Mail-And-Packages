@@ -3,14 +3,19 @@
 import re
 from email import message_from_bytes
 from email.message import EmailMessage
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from custom_components.mail_and_packages.const import SENSOR_DATA
+from custom_components.mail_and_packages.const import (
+    ATTR_COUNT,
+    ATTR_TRACKING,
+    SENSOR_DATA,
+)
 from custom_components.mail_and_packages.shippers.generic import GenericShipper
 from custom_components.mail_and_packages.utils.imap import (
     _FetchRecord,
+    _decode_mime_header,
     _query_matches_record,
 )
 from custom_components.mail_and_packages.utils.shipper import _find_tracking_in_subject
@@ -19,6 +24,20 @@ from custom_components.mail_and_packages.utils.shipper import _find_tracking_in_
 @pytest.mark.parametrize(
     ("carrier", "status", "sender", "subject", "tracking"),
     [
+        (
+            "royal",
+            "delivered",
+            "no-reply@royalmail.com",
+            "You have received your Royal Mail AB123456789GB",
+            "AB123456789GB",
+        ),
+        (
+            "royal",
+            "delivering",
+            "no-reply@royalmail.com",
+            "Your package is on its way AB123456789GB",
+            "AB123456789GB",
+        ),
         (
             "purolator",
             "delivered",
@@ -140,3 +159,124 @@ def test_purolator_encoded_subject_tracking(tracking):
     message = message_from_bytes(raw.encode("ascii"))
     pattern = re.compile(SENSOR_DATA["purolator_tracking"]["pattern"][0])
     assert _find_tracking_in_subject(message, pattern) == tracking
+
+
+@pytest.mark.parametrize(
+    ("subject", "expected"),
+    [
+        ("=?UTF-8?B?QUJDMTIzNDU2Nzg5?=", "ABC123456789"),
+        ("=?UTF-8?Q?ABC123?=\r\n =?UTF-8?Q?456789?=", "ABC123456789"),
+        ("=?X-unknown?Q?ABC123456789?=", "ABC123456789"),
+        ("=?UTF-8?B?A?=", None),
+    ],
+)
+def test_tracking_decodes_mime_subject(subject, expected):
+    """Match decoded base64 or split IDs and tolerate malformed encoding."""
+    msg = message_from_bytes(f"Subject: {subject}\r\n\r\n".encode("ascii"))
+    pattern = re.compile(SENSOR_DATA["purolator_tracking"]["pattern"][0])
+    assert _find_tracking_in_subject(msg, pattern) == expected
+
+
+def test_generic_mixed_mime_subject(hass):
+    """Local validation sees all decoded chunks and unfolded whitespace."""
+    raw = (
+        b"Subject: =?UTF-8?Q?Votre_colis?=\r\n"
+        b"  You have received your Royal Mail AB123456789GB\r\n\r\n"
+    )
+    shipper = GenericShipper(hass, {})
+    assert shipper._decode_subject(raw) == (
+        "Votre colis You have received your Royal Mail AB123456789GB"
+    )
+    assert shipper._decode_subject(b"Subject: =?UTF-8?B?A?=\r\n\r\n") is None
+    assert _decode_mime_header("=?UTF-8?B?A?=") == ""
+
+
+@pytest.mark.parametrize(
+    ("status", "subject", "body", "tracking", "expected"),
+    [
+        (
+            "delivering",
+            "Package AB123456789012345 is out for delivery",
+            "Your package is out for delivery. Your package is out for delivery.",
+            "AB123456789012345",
+            1,
+        ),
+        (
+            "delivered",
+            "Package 12345678901234567890 has been delivered",
+            "Your package has been delivered.",
+            "12345678901234567890",
+            1,
+        ),
+        (
+            "delivering",
+            "Your package is on the way 1234567890123",
+            "Your package is on the way.",
+            "1234567890123",
+            1,
+        ),
+        (
+            "delivered",
+            "Package delivered AB123456789GB",
+            "Your package was delivered.",
+            "AB123456789GB",
+            1,
+        ),
+        (
+            "delivering",
+            "Package 1234567890123 is out for delivery",
+            "Monthly newsletter.",
+            "1234567890123",
+            0,
+        ),
+        (
+            "delivering",
+            "Package 1234567890123 is in local transit",
+            "Your package is in local transit.",
+            "1234567890123",
+            0,
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_aliexpress_notification(hass, status, subject, body, tracking, expected):
+    """Run actual subject/body checking and deduplication on synthetic mail."""
+    shipper = GenericShipper(hass, {})
+    account = MagicMock(host="imap.example.invalid")
+    sensor = f"aliexpress_{status}"
+    sender = "transaction@notice.aliexpress.com"
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["Subject"] = subject
+    msg.set_content(body)
+    cache = AsyncMock()
+    cache.fetch.return_value = ("OK", [msg.as_bytes()])
+    queries = shipper.collect_queries(account, "24-Dec-2026", [sensor])
+    matches = any(
+        _query_matches_record(q, _FetchRecord(sender, subject, {}, None))
+        for q in queries
+    )
+    assert not any(
+        _query_matches_record(
+            q, _FetchRecord("sender@example.invalid", subject, {}, None)
+        )
+        for q in queries
+    )
+    with patch(
+        "custom_components.mail_and_packages.shippers.generic.email_search",
+        return_value=("OK", [b"1 1" if matches else b""]),
+    ):
+        result = await shipper.process(account, "24-Dec-2026", sensor, cache=cache)
+    assert result[ATTR_COUNT] == expected
+    assert result[ATTR_TRACKING] == ([tracking] if expected else [])
+
+
+@pytest.mark.parametrize(
+    "value", ["123456789012345678901", "XAB123456789012345", "12345678901234"]
+)
+def test_aliexpress_rejects_partial_tracking_ids(value):
+    """Do not truncate a longer unrelated token into a tracking number."""
+    msg = EmailMessage()
+    msg["Subject"] = value
+    pattern = re.compile(SENSOR_DATA["aliexpress_tracking"]["pattern"][0])
+    assert _find_tracking_in_subject(msg, pattern) is None

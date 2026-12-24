@@ -13,7 +13,7 @@ from aioimaplib import IMAP4_SSL
 
 from custom_components.mail_and_packages.utils.cache import EmailCache
 
-from .imap import email_fetch
+from .imap import _decode_mime_header, email_fetch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def _find_tracking_in_subject(
     """Find tracking number in email subject."""
     email_subject = msg["subject"]
     if email_subject:
-        email_subject = str(email_subject)
+        email_subject = _decode_mime_header(str(email_subject))
         if (found := pattern.findall(email_subject)) and len(found) > 0:
             _LOGGER.debug("Found tracking number in email subject: %s", found[0])
             return found[0]
