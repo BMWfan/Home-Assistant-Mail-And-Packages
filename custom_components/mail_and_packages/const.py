@@ -329,7 +329,11 @@ SENSOR_DATA = {
     },
     "usps_delivering": {
         "email": ["auto-reply@usps.com", "auto-reply@tracking.usps.com"],
-        "subject": ["Expected Delivery on", "Out for Delivery"],
+        "subject": [
+            "Expected Delivery on",
+            "Out for Delivery",
+            "Expected Delivery by",
+        ],
         "body": ["Your item is out for delivery"],
     },
     "usps_exception": {
@@ -369,6 +373,10 @@ SENSOR_DATA = {
             "Your UPS Parcels were delivered",
             "Votre colis UPS a été livré",
             "Paket wurde zugestellt",
+            "UPS Zustellbenachrichtigung",
+            "Uw UPS pakket is bezorgd",
+            "UPS Update: Package Delivered",
+            "Actualización de UPS: Paquete entregado",
         ],
     },
     "ups_delivering": {
@@ -380,11 +388,21 @@ SENSOR_DATA = {
             "UPS Update: Parcel Scheduled for Delivery Today",
             "Mise à jour UPS : Livraison du colis prévue demain",
             "Mise à jour UPS : Livraison du colis prévue aujourd'hui",
+            "UPS Pre-Arrival: Your Driver is Arriving Soon!",
+            "Ihr Paket kommt heute an",
+            "UPS Update: Paket ist morgen für die Zustellung terminiert",
+            "UPS-update: pakket is gepland voor bezorging vandaag",
         ],
     },
     "ups_exception": {
-        "email": ["mcinfo@ups.com"],
-        "subject": ["UPS Update: New Scheduled Delivery Date"],
+        "email": [
+            "mcinfo@ups.com",
+            "pkginfo@ups.com",
+        ],
+        "subject": [
+            "UPS Update: New Scheduled Delivery Date",
+            "UPS Benachrichtigung bei Ausnahme",
+        ],
     },
     "ups_packages": {
         "email": ["mcinfo@ups.com", "pkginfo@ups.com"],
@@ -397,6 +415,7 @@ SENSOR_DATA = {
             "TrackingUpdates@fedex.com",
             "fedexcanada@fedex.com",
             "noreply@fedex.com",
+            "trackingmail@fedex.com",
         ],
         "subject": [
             "Your package has been delivered",
@@ -409,6 +428,7 @@ SENSOR_DATA = {
             "TrackingUpdates@fedex.com",
             "fedexcanada@fedex.com",
             "noreply@fedex.com",
+            "trackingmail@fedex.com",
         ],
         "subject": [
             "Delivery scheduled for today",
@@ -417,6 +437,7 @@ SENSOR_DATA = {
             "Your shipment is out for delivery today",
             "out for delivery today",
             "Ihre Sendung wird voraussichtlich heute zugestellt",
+            "Your shipment is out for delivery",
         ],
     },
     "fedex_packages": {
@@ -432,6 +453,7 @@ SENSOR_DATA = {
             "TrackingUpdates@fedex.com",
             "fedexcanada@fedex.com",
             "noreply@fedex.com",
+            "trackingmail@fedex.com",
         ],
         # Subject confirmed against a real FedEx delivery-exception
         # notification (From: trackingupdates@fedex.com, Subject:
@@ -478,6 +500,8 @@ SENSOR_DATA = {
             "support@dhl.com",
             "noreply@dhlecommerce.nl",
             "noreply@dhl.nl",
+            "paketankuendigung@dhl.de",
+            "zustellung@dhl.de",
         ],
         "subject": [
             "DHL On Demand Delivery",
@@ -493,6 +517,7 @@ SENSOR_DATA = {
             "Ihre AliExpress Sendung liegt im Briefkasten",
             "succesvol bezorgd",
             "is bezorgd",
+            "Sendung liegt im Briefkasten",
         ],
         "body": [
             "has been delivered",
@@ -519,6 +544,8 @@ SENSOR_DATA = {
             "support@dhl.com",
             "noreply@dhlecommerce.nl",
             "noreply@dhl.nl",
+            "paketankuendigung@dhl.de",
+            "zustellung@dhl.de",
         ],
         "subject": [
             "DHL On Demand Delivery",
@@ -857,7 +884,10 @@ SENSOR_DATA = {
     # Australia Post
     "auspost_delivered": {
         "email": ["noreply@notifications.auspost.com.au"],
-        "subject": ["Your shipment has been delivered"],
+        "subject": [
+            "Your shipment has been delivered",
+            "Your parcel has been delivered",
+        ],
     },
     "auspost_delivering": {
         "email": ["noreply@notifications.auspost.com.au"],
