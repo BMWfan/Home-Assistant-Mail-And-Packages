@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import email
+import email.utils
 import io
 import logging
 import shutil
@@ -25,7 +27,7 @@ from custom_components.mail_and_packages.const import (
     SENSOR_DATA,
 )
 from custom_components.mail_and_packages.utils.cache import EmailCache
-from custom_components.mail_and_packages.utils.date import get_formatted_date
+from custom_components.mail_and_packages.utils.date import get_today
 from custom_components.mail_and_packages.utils.image import (
     _generate_mp4,
     cleanup_images,
@@ -39,6 +41,19 @@ from custom_components.mail_and_packages.utils.imap import email_fetch, email_se
 from .base import Shipper
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_previous_day(msg: email.message.Message, today: dt.date) -> bool:
+    """Filter historical notifications in the widened search window."""
+    date_header = msg.get("Date")
+    if not date_header:
+        return False
+    try:
+        sent = email.utils.parsedate_to_datetime(date_header)
+        local_day = sent.astimezone().date() if sent.tzinfo else sent.date()
+    except (ValueError, TypeError, OverflowError):
+        return False
+    return local_day < today
 
 
 class PostDEShipper(Shipper):
@@ -233,7 +248,9 @@ class PostDEShipper(Shipper):
     async def _search_emails(self, account: IMAP4_SSL) -> tuple:
         """Search for Post DE Briefankündigung emails."""
         _LOGGER.debug("Attempting to find Post DE Briefankündigung mail")
-        _LOGGER.debug("Post DE search date: %s", get_formatted_date())
+        # UTC INTERNALDATE can be the previous day for a local midnight notice.
+        search_date = (get_today() - dt.timedelta(days=1)).strftime("%d-%b-%Y")
+        _LOGGER.debug("Post DE search date: %s", search_date)
 
         config = SENSOR_DATA["post_de_mail"]
         email_addresses = config.get("email", [])
@@ -255,7 +272,7 @@ class PostDEShipper(Shipper):
         return await email_search(
             account=account,
             address=email_addresses,
-            date=get_formatted_date(),
+            date=search_date,
             subject=subjects,
             header=forwarding_header,
         )
@@ -295,6 +312,8 @@ class PostDEShipper(Shipper):
         for response_part in msg_parts:
             if isinstance(response_part, (bytes, bytearray)):
                 msg = email.message_from_bytes(response_part)
+                if _is_previous_day(msg, get_today()):
+                    continue
                 for part in msg.walk():
                     if part.get_content_type() in ("image/png", "image/jpeg"):
                         payload = part.get_payload(decode=True)

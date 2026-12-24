@@ -2807,3 +2807,25 @@ async def test_generic_camera_gif_failure_fallback(
         assert "amazon" in str(generic_camera._file_path) or "mail_none.gif" in str(
             generic_camera._file_path
         )
+
+
+@pytest.mark.parametrize(
+    ("suffix", "mime"),
+    [(".gif", "image/gif"), (".PNG", "image/png"), (".jpg", "image/jpeg")],
+)
+async def test_camera_content_type_matches_served_path(hass, tmp_path, suffix, mime):
+    """Match the content type to the image path."""
+    cam = MailCam(hass, "amazon_camera", MagicMock(), MagicMock())
+    path = tmp_path / f"photo{suffix}"
+    path.write_bytes(b"fixture")
+    cam._file_path = str(path)
+    assert await cam.async_camera_image() == b"fixture"
+    assert cam.content_type == mime
+
+
+async def test_camera_content_type_matches_placeholder(hass, tmp_path):
+    """A missing GIF falls back to JPEG and must advertise JPEG."""
+    cam = MailCam(hass, "amazon_camera", MagicMock(), MagicMock())
+    cam._file_path = str(tmp_path / "missing.gif")
+    assert await cam.async_camera_image()
+    assert cam.content_type == "image/jpeg"
