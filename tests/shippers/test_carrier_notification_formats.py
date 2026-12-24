@@ -129,6 +129,7 @@ def test_purolator_rejects_partial_tracking_ids(value):
     pattern = re.compile(SENSOR_DATA["purolator_tracking"]["pattern"][0])
     assert _find_tracking_in_subject(message, pattern) is None
 
+
 @pytest.mark.parametrize("tracking", ["ABC123456789", "123456789012"])
 def test_purolator_encoded_subject_tracking(tracking):
     """Preserve extraction from raw RFC2047 Q-encoded bilingual subjects."""
