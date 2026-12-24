@@ -919,7 +919,7 @@ def test_decode_subject_string_with_encoding(hass):
     """Test _decode_subject when decode_header returns a string and an encoding."""
     shipper = GenericShipper(hass, {})
     with patch(
-        "custom_components.mail_and_packages.shippers.generic.decode_header",
+        "custom_components.mail_and_packages.utils.imap.decode_header",
         return_value=[("A string instead of bytes", "utf-8")],
     ):
         result = shipper._decode_subject(b"Subject: dummy")

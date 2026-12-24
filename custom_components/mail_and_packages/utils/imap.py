@@ -597,6 +597,10 @@ def _decode_mime_header(value: str) -> str:
     """Decode a possibly MIME-encoded (RFC 2047) header value to plain text."""
     if not value:
         return ""
+    # Unfold header lines before RFC 2047 decoding. Whitespace between
+    # adjacent encoded words is still ignored by decode_header itself.
+    if isinstance(value, str):
+        value = re.sub(r"\r?\n[ \t]+", " ", value)
     try:
         parts = decode_header(value)
     except HeaderParseError:
@@ -695,7 +699,7 @@ def _query_matches_record(spec: QuerySpec, record: _FetchRecord) -> bool:
 
     if not spec.subjects:
         return True
-    subject_lower = record.subject.lower()
+    subject_lower = " ".join(record.subject.split()).lower()
     return any(s.lower() in subject_lower for s in spec.subjects)
 
 

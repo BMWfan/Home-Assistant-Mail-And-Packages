@@ -13,11 +13,7 @@ from custom_components.mail_and_packages.const import (
     SENSOR_DATA,
 )
 from custom_components.mail_and_packages.shippers.generic import GenericShipper
-from custom_components.mail_and_packages.utils.imap import (
-    _FetchRecord,
-    _decode_mime_header,
-    _query_matches_record,
-)
+from custom_components.mail_and_packages.utils import imap
 from custom_components.mail_and_packages.utils.shipper import _find_tracking_in_subject
 
 
@@ -121,18 +117,18 @@ def test_carrier_notification_formats(hass, carrier, status, sender, subject, tr
     """Match the intended status, reject unrelated senders and other statuses."""
     shipper = GenericShipper(hass, {})
     account = MagicMock(host="imap.example.invalid")
-    record = _FetchRecord(sender, subject, {}, None)
-    wrong_sender = _FetchRecord("sender@example.invalid", subject, {}, None)
-    unrelated = _FetchRecord(sender, "Monthly newsletter", {}, None)
+    record = imap._FetchRecord(sender, subject, {}, None)
+    wrong_sender = imap._FetchRecord("sender@example.invalid", subject, {}, None)
+    unrelated = imap._FetchRecord(sender, "Monthly newsletter", {}, None)
     for candidate in ("delivered", "delivering", "packages"):
         queries = shipper.collect_queries(
             account, "24-Dec-2026", [f"{carrier}_{candidate}"]
         )
-        assert any(_query_matches_record(q, record) for q in queries) == (
+        assert any(imap._query_matches_record(q, record) for q in queries) == (
             candidate == status
         )
-        assert not any(_query_matches_record(q, wrong_sender) for q in queries)
-        assert not any(_query_matches_record(q, unrelated) for q in queries)
+        assert not any(imap._query_matches_record(q, wrong_sender) for q in queries)
+        assert not any(imap._query_matches_record(q, unrelated) for q in queries)
 
     message = EmailMessage()
     message["Subject"] = subject
@@ -188,7 +184,7 @@ def test_generic_mixed_mime_subject(hass):
         "Votre colis You have received your Royal Mail AB123456789GB"
     )
     assert shipper._decode_subject(b"Subject: =?UTF-8?B?A?=\r\n\r\n") is None
-    assert _decode_mime_header("=?UTF-8?B?A?=") == ""
+    assert imap._decode_mime_header("=?UTF-8?B?A?=") == ""
 
 
 @pytest.mark.parametrize(
@@ -252,16 +248,10 @@ async def test_aliexpress_notification(hass, status, subject, body, tracking, ex
     cache = AsyncMock()
     cache.fetch.return_value = ("OK", [msg.as_bytes()])
     queries = shipper.collect_queries(account, "24-Dec-2026", [sensor])
-    matches = any(
-        _query_matches_record(q, _FetchRecord(sender, subject, {}, None))
-        for q in queries
-    )
-    assert not any(
-        _query_matches_record(
-            q, _FetchRecord("sender@example.invalid", subject, {}, None)
-        )
-        for q in queries
-    )
+    record = imap._FetchRecord(sender, subject, {}, None)
+    wrong_sender = imap._FetchRecord("sender@example.invalid", subject, {}, None)
+    matches = any(imap._query_matches_record(q, record) for q in queries)
+    assert not any(imap._query_matches_record(q, wrong_sender) for q in queries)
     with patch(
         "custom_components.mail_and_packages.shippers.generic.email_search",
         return_value=("OK", [b"1 1" if matches else b""]),
@@ -280,3 +270,42 @@ def test_aliexpress_rejects_partial_tracking_ids(value):
     msg["Subject"] = value
     pattern = re.compile(SENSOR_DATA["aliexpress_tracking"]["pattern"][0])
     assert _find_tracking_in_subject(msg, pattern) is None
+
+
+@pytest.mark.parametrize(
+    ("subject", "matched"),
+    [
+        (b"You have received your Royal\r\n Mail AB123456789GB", True),
+        (
+            b"=?UTF-8?Q?You_have_received_your_Royal?=\r\n Mail AB123456789GB",
+            True,
+        ),
+        (b"You have received your\r\n\tmonthly newsletter", False),
+        (b"=?UTF-8?B?A?=", False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_royal_folded_fetch_and_local_validation(hass, subject, matched):
+    """The batch classifier and per-message verification agree on folded mail."""
+    raw = b"From: no-reply@royalmail.com\r\nSubject: " + subject + b"\r\n\r\n"
+    fetch_line = (
+        '1 FETCH (UID 42 INTERNALDATE "24-Dec-2026 12:00:00 +0000" '
+        f"BODY[HEADER.FIELDS (FROM SUBJECT)] {{{len(raw)}}}"
+    ).encode("ascii")
+    records = imap._parse_fetch_records([fetch_line, raw, b")"])
+    shipper = GenericShipper(hass, {})
+    account = MagicMock(host="imap.example.invalid")
+    queries = shipper.collect_queries(account, "24-Dec-2026", ["royal_delivered"])
+    classified = any(imap._query_matches_record(q, records[b"42"]) for q in queries)
+    assert classified == matched
+
+    cache = AsyncMock()
+    cache.fetch.return_value = ("OK", [raw])
+    verified = await shipper._verify_matched_subjects(
+        account,
+        [b"42"],
+        "royal_delivered",
+        SENSOR_DATA["royal_delivered"]["subject"],
+        cache,
+    )
+    assert verified == ([b"42"] if matched else [])
