@@ -70,8 +70,8 @@ class PackagesBinarySensor(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        """Return if entity is available."""
-        return self.coordinator.data is not None
+        """Require a successful refresh even when prior mailbox data is cached."""
+        return super().available and self.coordinator.data is not None
 
     @property
     def is_on(self) -> bool:
