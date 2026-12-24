@@ -623,7 +623,10 @@ SENSOR_DATA = {
     # Royal Mail
     "royal_delivered": {
         "email": ["no-reply@royalmail.com"],
-        "subject": ["has been delivered"],
+        "subject": [
+            "has been delivered",
+            "You have received your Royal Mail",
+        ],
     },
     "royal_delivering": {
         "email": ["no-reply@royalmail.com"],
@@ -1152,6 +1155,7 @@ SENSOR_DATA = {
         "subject": [
             "Package delivered",
             "Your package has been delivered",
+            "has been delivered",
             "Sendung zugestellt",
         ],
         "body": [
@@ -1171,16 +1175,21 @@ SENSOR_DATA = {
             "Your package is on the way",
             "Ihre Sendung ist unterwegs",
             "Sendung wird versandt",
+            "out for delivery",
         ],
         "body": [
             "on the way",
             "unterwegs",
             "wird versandt",
+            "out for delivery",
         ],
     },
     "aliexpress_packages": {},
     "aliexpress_tracking": {
-        "pattern": ["(?:[A-Z]{2}[0-9]{9}[A-Z]{2}|[0-9]{13}|[0-9]{20})"],
+        "pattern": [
+            r"(?<![A-Za-z0-9])(?:[A-Z]{2}[0-9][0-9A-Z]{13,15}|"
+            r"[A-Z]{2}[0-9]{9}[A-Z]{2}|[0-9]{20}|[0-9]{13})(?![A-Za-z0-9])"
+        ],
     },
     # DPD Netherlands
     "dpd_nl_delivered": {

@@ -8,6 +8,7 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass
+from email.errors import HeaderParseError
 from email.header import decode_header
 from urllib.parse import quote, unquote
 
@@ -596,8 +597,16 @@ def _decode_mime_header(value: str) -> str:
     """Decode a possibly MIME-encoded (RFC 2047) header value to plain text."""
     if not value:
         return ""
+    # Unfold header lines before RFC 2047 decoding. Whitespace between
+    # adjacent encoded words is still ignored by decode_header itself.
+    if isinstance(value, str):
+        value = re.sub(r"\r?\n[ \t]+", " ", value)
+    try:
+        parts = decode_header(value)
+    except HeaderParseError:
+        return ""
     decoded = []
-    for part_bytes, encoding in decode_header(value):
+    for part_bytes, encoding in parts:
         if isinstance(part_bytes, bytes):
             try:
                 decoded.append(part_bytes.decode(encoding or "utf-8", "ignore"))
@@ -690,7 +699,7 @@ def _query_matches_record(spec: QuerySpec, record: _FetchRecord) -> bool:
 
     if not spec.subjects:
         return True
-    subject_lower = record.subject.lower()
+    subject_lower = " ".join(record.subject.split()).lower()
     return any(s.lower() in subject_lower for s in spec.subjects)
 
 
