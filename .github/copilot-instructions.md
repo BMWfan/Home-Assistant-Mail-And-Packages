@@ -30,6 +30,31 @@ small reversible work may combine phases, while permissions, security,
 destructive changes, architecture, and release boundaries retain the relevant
 tests, independent review where available, and owner decisions.
 
+## Proportionate diagnostics
+
+Before extending a nontrivial investigation, identify the task objective, the
+decision the next probe could change, whether decisive evidence is available,
+the actions for possible results, and a finite stopping bound within the
+existing task budget. Routine checks need no separate record.
+
+A missing historical run identity or inaccessible source is a reason to check
+recoverability before further queries. Stop the investigation when decisive
+evidence cannot be recovered or the bound is exhausted; do not repeat equivalent
+queries or owner prompts without a new reason. Record what remains unknown and
+one concrete blocker or next action in the existing status/handover. Prefer
+demonstrably independent, authorized, unaffected work that advances the
+objective. Reconsider only on independently verified new evidence or a
+genuinely changed diagnostic question; use focused correction and relevant
+verification for ordinary technical failures.
+
+For consumer-owned external operations, record non-sensitive correlation
+identities at execution, with revision, resource scope and lifecycle outcome,
+using existing evidence records. Identifiers alone do not prove ownership or
+authorization; absence does not prove cleanup or quiescence. A fresh result
+does not resolve an old incident. A fresh affected run requires separately
+verified prerequisites, non-impact and authorization. Unknown shared effects
+remain blocked; required security and final gates remain mandatory.
+
 ## Pre-action check
 
 Before a tool action, check actual authorization for the target, paths, exact
@@ -82,9 +107,8 @@ reproduced defect, or concrete contrary evidence.
 
 ## Boundaries and continuity
 
-Do not run optional framework hooks, automatic approvals, Ralph, or unrestricted
-tool flags. External writes, remotes, and publication require explicit owner
-authorization. Do not dispatch agent workflows
+Do not run hooks, automatic approvals, or unrestricted tool flags. Do not use
+external writes, remotes, or publication. Do not dispatch agent workflows
 without explicit owner authorization and permission review. A workflow or
 instruction is not an authorization. Keep optional automation disabled unless
 separately approved.
@@ -112,3 +136,14 @@ remain independent of this guidance.
 For implementation, follow the shared [ADF skill](.agents/skills/adf/SKILL.md)
 from the repository root. Use the pinned native runner when the session and
 approved checks support it. Record any unavailable checks explicitly.
+
+## Offline security guidance
+
+When the technical package is installed, run
+`python -IB -m agentic_development_framework.guidance` in its environment.
+Require verified status and compare framework_commit and guidance_sha256
+with the independently approved revision and policy digest before using
+`python -IB -m agentic_development_framework.guidance --print-guidance`.
+Stop on a mismatch. Package metadata alone cannot authenticate its origin.
+Instruction-only installs have no CLI. Use the approved matching local
+policy and preserve consumer rules and existing review boundaries.
