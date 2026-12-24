@@ -938,17 +938,26 @@ SENSOR_DATA = {
     # Purolator
     "purolator_delivered": {
         "email": ["NotificationService@purolator.com"],
-        "subject": ["Purolator - Your shipment is delivered"],
+        "subject": [
+            "Purolator - Your shipment is delivered",
+            "Your package has been delivered",
+        ],
     },
     "purolator_delivering": {
         "email": ["NotificationService@purolator.com"],
-        "subject": ["Purolator - Your shipment is out for delivery"],
+        "subject": [
+            "Purolator - Your shipment is out for delivery",
+            "Purolator - Your shipment is on its way",
+            "Your package is now out for delivery",
+        ],
     },
     "purolator_packages": {
         "email": ["NotificationService@purolator.com"],
         "subject": ["Purolator - Your shipment has been picked up"],
     },
-    "purolator_tracking": {"pattern": ["\\d{12,15}"]},
+    "purolator_tracking": {
+        "pattern": [r"(?<![A-Za-z0-9])(?:[A-Z]{3}\d{9}|\d{12,15})(?![A-Za-z0-9])"]
+    },
     # Intelcom
     "intelcom_delivered": {
         "email": [
@@ -956,11 +965,13 @@ SENSOR_DATA = {
             "notifications@dragonflyshipping.ca",
             "notifications@dragonflyshipping.com",
             "notifications@nl.dragonflyinternational.com",
+            "notifications@ca.dragonflyinternational.com",
         ],
         "subject": [
             "Your order has been delivered!",
             "Your package has been delivered",
             "Hooray! Your package is here",
+            "Hooray! Your package was delivered!",
             "Votre commande a été livrée!",
             "Votre colis a été livré!",
             "We hebben je pakket bezorgd!",
@@ -972,6 +983,7 @@ SENSOR_DATA = {
             "notifications@dragonflyshipping.ca",
             "notifications@dragonflyshipping.com",
             "notifications@nl.dragonflyinternational.com",
+            "notifications@ca.dragonflyinternational.com",
         ],
         "subject": [
             "Your package is on the way!",
@@ -979,6 +991,8 @@ SENSOR_DATA = {
             "Votre colis est en chemin!",
             "package is on its way",
             "Vandaag bezorgen we je pakket",
+            "Your delivery is scheduled for today",
+            "Your package will be there in the next hour!",
         ],
     },
     "intelcom_packages": {
@@ -987,6 +1001,7 @@ SENSOR_DATA = {
             "notifications@dragonflyshipping.ca",
             "notifications@dragonflyshipping.com",
             "notifications@nl.dragonflyinternational.com",
+            "notifications@ca.dragonflyinternational.com",
         ],
         "subject": [
             "Your package has been received!",
@@ -995,7 +1010,9 @@ SENSOR_DATA = {
             "Je pakket is bij ons aangekomen",
         ],
     },
-    "intelcom_tracking": {"pattern": ["(NSPRSO[0-9]{10}|AMZNL[0-9]{12})"]},
+    "intelcom_tracking": {
+        "pattern": ["(NSPRSO[0-9]{10}|AMZNL[0-9]{12}|INTLCMI[0-9]+)"]
+    },
     # Walmart
     "walmart_delivering": {
         "email": ["help@walmart.com"],
