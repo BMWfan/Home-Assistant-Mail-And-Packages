@@ -43,3 +43,28 @@ approves a scoped low-risk change before assigning it. Require a feature branch,
 draft PR, synthetic tests and independent review. Escalate security, migration
 and high-risk changes. Hosted minutes, artifact storage and any manually started
 agent sessions may incur costs. No release, deployment, approval or merge job.
+
+## Repository migration and pinned consumers (#52)
+
+The integration repository has ID `1275515912` under `BMWfan`. Its target
+name is `homeassistant-mail-and-packages-integration`. Keep the old
+`Home-Assistant-Mail-And-Packages` name unused so existing Git fetches can
+follow the redirect. Never create a replacement repository under that name.
+The integration domain stays `mail_and_packages` and the release asset stays
+`mail_and_packages.zip`.
+
+The EnBW integration and both Mediarr default branches fetch an exact Git
+commit, verify HEAD, and invoke the checked-out composite locally. Preserve
+each reviewed pin. The paired card checks out a separate test fixture. Remote
+Actions `uses:` references do not have the same redirection behavior. Before
+resuming older branches, reconcile their maintenance workflows with the
+current default branch. Reject any merge that restores a remote invocation
+using the former name. External users of the old action must migrate too.
+
+After the rename, verify the old and new names resolve to the same repository
+ID, check release links, run the disposable paired card tests and confirm
+the three scheduled reports still complete. Check the HACS repository ID,
+installed version and local path after refreshing metadata only. If a
+download or checkout fails, stop updates, record the affected ref in #52
+and restore compatibility before publishing. Do not reinstall the integration
+or change user configuration as a migration step.
