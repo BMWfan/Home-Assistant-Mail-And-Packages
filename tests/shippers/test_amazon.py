@@ -1177,3 +1177,53 @@ async def test_is_amazon_delivered_skips_non_bytes_response_parts(hass):
 
     assert is_delivered is True
     assert isinstance(urls, list)
+
+
+@pytest.mark.asyncio
+async def test_amazon_delayed_notice_deduplicates_order_links(hass):
+    """Recognize the new delay wording and return one copy of each order ID."""
+    shipper = AmazonShipper(hass, {})
+    with (
+        patch(
+            "custom_components.mail_and_packages.shippers.amazon.email_search",
+            return_value=("OK", [b"1"]),
+        ),
+        patch(
+            "custom_components.mail_and_packages.shippers.amazon.email_fetch",
+            return_value=(
+                "OK",
+                [
+                    b"Subject: Delivery update: 111-1234567-1234567\n\n"
+                    b"Your package is delayed. Order 111-1234567-1234567."
+                    b" Track 111-1234567-1234567."
+                ],
+            ),
+        ),
+    ):
+        result = await shipper.process(AsyncMock(), "today", AMAZON_EXCEPTION)
+    assert result[AMAZON_EXCEPTION] == 1
+    assert result[AMAZON_EXCEPTION_ORDER] == ["111-1234567-1234567"]
+
+
+@pytest.mark.asyncio
+async def test_amazon_hub_new_subject_and_markup(hass):
+    """Recognize the alternate locker email without duplicating its code."""
+    shipper = AmazonShipper(hass, {})
+    with (
+        patch(
+            "custom_components.mail_and_packages.shippers.amazon.email_search",
+            return_value=("OK", [b"1"]),
+        ) as search,
+        patch(
+            "custom_components.mail_and_packages.shippers.amazon.email_fetch",
+            return_value=(
+                "OK",
+                [b"Subject: a package to pick up\n\nPickup code <b>123456</b>"],
+            ),
+        ),
+    ):
+        result = await shipper.process(AsyncMock(), "today", AMAZON_HUB)
+    assert result[AMAZON_HUB] == 1
+    assert result[AMAZON_HUB_CODE] == ["123456"]
+    assert any(call.args[3] == "a package to pick up" for call in search.call_args_list)
+    assert all(not call.kwargs.get("body") for call in search.call_args_list)

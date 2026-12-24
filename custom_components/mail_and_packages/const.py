@@ -183,7 +183,7 @@ AMAZON_SHIPMENT_TRACKING = [
 AMAZON_SHIPMENT_SUBJECT = [
     "Shipped:",
     "Enviado:",
-    "Out for delivery:",
+    "Out for delivery",  # With a colon or an item count before the colon.
     # German (amazon.de): "Versendet:" = shipped, "In Zustellung:" = out for delivery
     "Versendet:",
     "In Zustellung:",
@@ -214,9 +214,12 @@ AMAZON_HUB_EMAIL = [
     "amazonlockers@amazon.com",
     "versandbestaetigung@amazon.de",
 ]
-AMAZON_HUB_SUBJECT = ["ready for pickup from Amazon Hub Locker"]
+AMAZON_HUB_SUBJECT = [
+    "ready for pickup from Amazon Hub Locker",
+    "a package to pick up",
+]
 AMAZON_HUB_SUBJECT_SEARCH = "(a package to pick up)(.*)(\\d{6})"
-AMAZON_HUB_BODY = "(Your pickup code is <b>)(\\d{6})"
+AMAZON_HUB_BODY = "(Your pickup code is <b>|Pickup code\\s*(?:<[^>]*>\\s*)*)(\\d{6})"
 AMAZON_TIME_PATTERN = [
     "will arrive:",
     "estimated delivery date is:",
@@ -279,6 +282,7 @@ AMAZON_EXCEPTION_SUBJECTS = [
 ]
 AMAZON_EXCEPTION_BODIES = [
     "running late",
+    "your package is delayed",
     "verspätet",
     "verzögerung",
     "verzögert",

@@ -164,6 +164,12 @@ def test_get_decoded_subject_multiple_encoded_parts():
     assert get_decoded_subject(msg) == "Ihre Sendung ist unterwegs \U0001f69a"
 
 
+def test_get_decoded_subject_unfolds_header():
+    """Plain folded mail subjects match the same as unfolded text."""
+    msg = email.message_from_string("Subject: a package to pick up\n 123456\n\n")
+    assert get_decoded_subject(msg) == "a package to pick up 123456"
+
+
 def test_get_decoded_subject_from_html_title():
     """Test get_decoded_subject falls back to HTML title when Subject is missing."""
     msg = email.message_from_string(
@@ -251,6 +257,29 @@ async def test_search_amazon_emails_with_cache():
         assert result == [b"1"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("domain", "subject"),
+    [
+        ("amazon.com", "Out for delivery: Kitchen timer"),
+        ("amazon.com", "Out for delivery 3 items: Kitchen timers"),
+        ("amazon.de", "Out for delivery 2 items: Kitchen timers"),
+        ("amazon.de", "In Zustellung: Eieruhr"),
+    ],
+)
+async def test_amazon_delivery_subject_search(domain, subject):
+    """Match single and multi-item notices through the actual IMAP search terms."""
+    with patch(
+        "custom_components.mail_and_packages.utils.amazon.email_search",
+        new_callable=AsyncMock,
+        return_value=("OK", [b"7"]),
+    ) as search:
+        await search_amazon_emails(AsyncMock(), ["test@amazon.com"], 1, domain=domain)
+    terms = search.await_args.kwargs["subject"]
+    assert any(subject.startswith(term) for term in terms)
+    assert ("In Zustellung:" in terms) == (domain == "amazon.de")
+
+
 def test_filter_amazon_strings_branches():
     """Test all branches of filter_amazon_strings."""
 
@@ -261,9 +290,9 @@ def test_filter_amazon_strings_branches():
     assert result == ["order-update@"]
 
     # Test with mapped domain (.de)
-    # Should only return German strings
+    # Keep English alongside German strings
     result = filter_amazon_strings(test_list, "amazon.de")
-    assert result == ["versandbestaetigung@"]
+    assert result == ["order-update@", "versandbestaetigung@"]
 
     # Test with amazon.ca
     # Should return both English and French strings
