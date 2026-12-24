@@ -257,6 +257,29 @@ async def test_search_amazon_emails_with_cache():
         assert result == [b"1"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("domain", "subject"),
+    [
+        ("amazon.com", "Out for delivery: Kitchen timer"),
+        ("amazon.com", "Out for delivery 3 items: Kitchen timers"),
+        ("amazon.de", "Out for delivery 2 items: Kitchen timers"),
+        ("amazon.de", "In Zustellung: Eieruhr"),
+    ],
+)
+async def test_amazon_delivery_subject_search(domain, subject):
+    """Match single and multi-item notices through the actual IMAP search terms."""
+    with patch(
+        "custom_components.mail_and_packages.utils.amazon.email_search",
+        new_callable=AsyncMock,
+        return_value=("OK", [b"7"]),
+    ) as search:
+        await search_amazon_emails(AsyncMock(), ["test@amazon.com"], 1, domain=domain)
+    terms = search.await_args.kwargs["subject"]
+    assert any(subject.startswith(term) for term in terms)
+    assert ("In Zustellung:" in terms) == (domain == "amazon.de")
+
+
 def test_filter_amazon_strings_branches():
     """Test all branches of filter_amazon_strings."""
 
