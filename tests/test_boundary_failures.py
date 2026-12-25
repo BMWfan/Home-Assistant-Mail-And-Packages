@@ -147,3 +147,27 @@ async def test_select_timeout_and_missing_reconnect_parameters():
         )
     assert cache == {("mail", "q"): []}
     new.uid_search.assert_not_called()
+
+
+async def test_dhl_skips_incomplete_preview(hass, tmp_path):
+    """Use the first readable nonempty letter without a separate filesystem probe."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={"host": "test.invalid", "scan_interval": 5}
+    )
+    coordinator = MailDataUpdateCoordinator(hass, entry.data, entry)
+    camera = DhlBriefCamera(hass, entry, coordinator)
+    empty = tmp_path / "empty.jpg"
+    empty.touch()
+    valid = tmp_path / "ready.jpg"
+    valid.write_bytes(b"synthetic letter")
+    coordinator.data = {
+        "dhl_brief_letters": [
+            {"image_path": str(path)}
+            for path in (tmp_path / "missing.jpg", empty, valid)
+        ]
+    }
+    assert await camera.async_camera_image() == b"synthetic letter"
+    assert camera.extra_state_attributes["file_path"] == str(valid)
+    valid.unlink()
+    assert (await camera.async_camera_image()).startswith(b"GIF")
+    assert camera.extra_state_attributes["file_path"].endswith("mail_none.gif")

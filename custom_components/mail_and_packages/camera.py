@@ -737,12 +737,16 @@ class DhlBriefCamera(CoordinatorEntity, Camera):
         letters = (self.coordinator.data or {}).get("dhl_brief_letters", [])
         for letter in letters:
             img_path = letter.get("image_path")
-            if img_path and await anyio.Path(img_path).exists():
+            if not img_path:
+                continue
+            # A preview may disappear or still be empty while a scan writes it.
+            try:
+                image = await self.hass.async_add_executor_job(_read, img_path)
+            except OSError:
+                continue
+            if image:
                 self._file_path = img_path
-                try:
-                    return await self.hass.async_add_executor_job(_read, img_path)
-                except OSError:
-                    pass
+                return image
 
         # No letters (or no readable image): show the "No Mail" placeholder.
         placeholder = f"{Path(__file__).parent}/mail_none.gif"
