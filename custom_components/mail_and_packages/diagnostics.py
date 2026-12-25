@@ -12,9 +12,11 @@ from homeassistant.helpers.device_registry import DeviceEntry
 
 from . import MailAndPackagesConfigEntry
 from .const import CONF_AMAZON_FWDS, CONF_FORWARDED_EMAILS
+from .search_rules import CONF_SEARCH_RULES
 
 _LOGGER = logging.getLogger(__name__)
 REDACT_KEYS = {
+    CONF_SEARCH_RULES,
     CONF_PASSWORD,
     CONF_USERNAME,
     CONF_AMAZON_FWDS,

@@ -1,4 +1,26 @@
 {
+  "options": {
+    "step": {
+      "init": {
+        "title": "Eigene Suchregeln",
+        "data": {
+          "sensor": "Sensor"
+        }
+      },
+      "edit": {
+        "title": "{sensor}",
+        "description": "Ergänze Absender und Betreffzeilen. Textfilter grenzen passende Nachrichten ein. Leere alle Felder, um die Standardwerte wiederherzustellen.",
+        "data": {
+          "email": "Absenderadressen",
+          "subject": "Betrefftexte",
+          "body": "Text im Nachrichteninhalt"
+        }
+      }
+    },
+    "error": {
+      "invalid_rule": "Verwende gültige Absenderadressen und bis zu 10 Einträge pro Feld mit je maximal 160 druckbaren Zeichen ohne doppelte Anführungszeichen oder Rückstriche."
+    }
+  },
   "config": {
     "abort": {
       "single_instance_allowed": "Es ist nur eine einzige Konfiguration von Mail und Paketen zulässig.",

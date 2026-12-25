@@ -67,3 +67,11 @@ Copy the `custom_components/mail_and_packages` folder into your Home Assistant `
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and [DEVCONTAINER.md](DEVCONTAINER.md) for setting up a local development environment. All PRs and releases are based on the `dev` branch.
+
+### Custom search rules
+
+Open **Settings → Devices & services → Mail and Packages → Configure** for the mailbox you want to edit. Select a generic carrier sensor. Add sender addresses and subject phrases to extend the built-in alternatives. For example, add a localized delivery subject under UPS Delivering. A new sender is trusted for all matching subjects on that sensor.
+
+Body phrases are literal alternatives to any built-in body patterns. For a sensor without a body check, adding phrases enables a required filter. Each message counts once even when several phrases match. Subject additions are verified locally, including non-ASCII text. Use up to ten entries per field, each up to 160 printable characters without double quotes or backslashes. Clear all three fields to restore that sensor's defaults. Saving reloads only this mailbox.
+
+Rules apply when the sensor uses email matching. They do not enable disabled searches, override 17TRACK status or modify specialized Amazon and mail parsers. Rules live in entry options, so account settings and historical tracking require no migration. Remove the rules before downgrading if you want to discard them.

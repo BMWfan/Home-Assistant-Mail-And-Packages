@@ -26,6 +26,7 @@ from custom_components.mail_and_packages.const import (
     CONF_FORWARDING_HEADER,
     SENSOR_DATA,
 )
+from custom_components.mail_and_packages.search_rules import sensor_config
 from custom_components.mail_and_packages.utils.cache import EmailCache
 from custom_components.mail_and_packages.utils.email import find_text, find_text_matches
 from custom_components.mail_and_packages.utils.imap import (
@@ -78,7 +79,7 @@ class GenericShipper(Shipper):
             _LOGGER.error("Sensor %s not found in SENSOR_DATA", sensor_type)
             return {ATTR_COUNT: 0}
 
-        config = SENSOR_DATA[sensor_type]
+        config = sensor_config(self.config, sensor_type)
         email_addresses = config.get(ATTR_EMAIL, [])
         subjects = config.get(ATTR_SUBJECT, [])
 
@@ -231,7 +232,7 @@ class GenericShipper(Shipper):
 
         queries: list[QuerySpec] = []
         for sensor_type in sensors:
-            cfg = SENSOR_DATA.get(sensor_type, {})
+            cfg = sensor_config(self.config, sensor_type)
             email_addresses = cfg.get(ATTR_EMAIL, [])
             subjects = cfg.get(ATTR_SUBJECT, [])
             if (
@@ -519,7 +520,7 @@ class GenericShipper(Shipper):
             address=email_addresses,
             date=date,
             subject=[] if config.get("local_subject") else subjects,
-            body=config.get(ATTR_BODY, ""),
+            body="" if config.get("local_body") else config.get(ATTR_BODY, ""),
             header=forwarding_header,
         )
 
