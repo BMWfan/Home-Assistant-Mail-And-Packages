@@ -155,6 +155,14 @@ class MailCam(CoordinatorEntity, Camera):
     @property
     def content_type(self) -> str:
         """Advertise the MIME type of the served image, including a fallback."""
+        # Walmart can send both formats for the same configured filename.
+        # Use the bytes already read, including when a placeholder was served.
+        data = getattr(self, "_cached_image_bytes", None)
+        if data and self._type in {"walmart_camera", "generic_camera"}:
+            if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                return "image/png"
+            if data.startswith(b"\xff\xd8\xff"):
+                return "image/jpeg"
         path = getattr(self, "_cached_image_path", None) or getattr(
             self, "_file_path", None
         )

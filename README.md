@@ -21,6 +21,7 @@ Huge contributions from [@firstof9](https://github.com/firstof9) moving the proj
 - Per-shipper sensors for packages in transit, delivered, and exceptions
 - USPS Informed Delivery — mail piece count and rotating GIF of today's mail images
 - Camera entities per shipper with delivery images pulled directly from emails
+  - Walmart accepts PNG and JPEG delivery photos. The configured filename stays the same for both formats.
 - OAuth2 authentication support for Microsoft (Outlook/Exchange) and Google (Gmail)
 - Email forwarding service support — match carrier emails via a forwarding header (e.g. SimpleLogin) or a per-carrier address list
 - LLM vision grid image generation for use with AI-based automations
