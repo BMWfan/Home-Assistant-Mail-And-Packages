@@ -1,4 +1,26 @@
 {
+  "options": {
+    "step": {
+      "init": {
+        "title": "Custom search rules",
+        "data": {
+          "sensor": "Sensor"
+        }
+      },
+      "edit": {
+        "title": "{sensor}",
+        "description": "Add sender and subject alternatives. Body text filters matching messages. Clear all fields to restore defaults.",
+        "data": {
+          "email": "Sender addresses",
+          "subject": "Subject phrases",
+          "body": "Literal body phrases"
+        }
+      }
+    },
+    "error": {
+      "invalid_rule": "Use valid sender addresses and up to 10 printable entries per field, each up to 160 characters without double quotes or backslashes."
+    }
+  },
   "config": {
     "abort": {
       "single_instance_allowed": "Only a single configuration of Mail and Packages is allowed.",

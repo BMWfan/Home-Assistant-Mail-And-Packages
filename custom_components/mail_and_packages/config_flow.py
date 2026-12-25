@@ -19,7 +19,7 @@ from homeassistant.const import (
     CONF_RESOURCES,
     CONF_USERNAME,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import config_entry_oauth2_flow, selector
 
@@ -100,6 +100,7 @@ from .const import (
     OAUTH_IMAP_DEFAULTS,
     OAUTH_SCOPES,
 )
+from .search_rules import SearchRulesFlow
 from .shippers.dhl_briefankundigung import (
     exchange_code,
     extract_code,
@@ -907,6 +908,12 @@ class MailAndPackagesFlowHandler(
     domain=DOMAIN,
 ):
     """Config flow for Mail and Packages."""
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        """Offer carrier search rules independently of account reconfiguration."""
+        return SearchRulesFlow()
 
     VERSION = CONFIG_VER
     CONNECTION_CLASS = config_entries.CONN_CLASS_CLOUD_POLL

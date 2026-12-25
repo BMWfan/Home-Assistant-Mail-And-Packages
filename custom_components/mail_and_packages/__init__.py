@@ -65,6 +65,7 @@ from .coordinator import (
     MailAndPackagesData,
     MailDataUpdateCoordinator,
 )
+from .search_rules import CONF_SEARCH_RULES
 from .shippers.universal import guess_carrier
 from .utils.image import default_image_path, hash_file
 
@@ -149,7 +150,9 @@ async def async_setup_entry(
         hass.config_entries.async_update_entry(config_entry, data=updated_config)
 
     # Variables for data coordinator
-    config = config_entry.data
+    config = dict(config_entry.data)
+    if CONF_SEARCH_RULES in config_entry.options:
+        config[CONF_SEARCH_RULES] = config_entry.options[CONF_SEARCH_RULES]
 
     # Setup the data coordinator
     coordinator = MailDataUpdateCoordinator(hass, config, config_entry)
