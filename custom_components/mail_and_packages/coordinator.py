@@ -536,8 +536,10 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 active_resources
                 and sensor not in active_resources
                 and not (
-                    sensor == "inpost_pl_ready"
-                    and "inpost_pl_delivered" in active_resources
+                    sensor in {"inpost_pl_ready", "inpost_pl_delivered"}
+                    and {"inpost_pl_ready", "inpost_pl_delivered"}.intersection(
+                        active_resources
+                    )
                 )
                 and sensor not in self._ALWAYS_SCANNED_SENSORS
                 and sensor not in binary_data_sensors
@@ -1078,8 +1080,8 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             if not isinstance(value, int) or value <= 0:
                 continue
 
-            # This total includes parcels already waiting in a locker.
-            if key == "inpost_pl_packages" and data.get("inpost_pl_ready"):
+            # The derived total includes both waiting and collected parcels.
+            if key == "inpost_pl_packages" and "inpost_pl_delivering" in data:
                 continue
 
             # Add exceptions for all shippers
