@@ -256,6 +256,9 @@ class GenericShipper(Shipper):
             ):
                 search_date = since_date
 
+            # Local-subject rules share the broad sender/date cache entry.
+            if cfg.get("local_subject"):
+                subjects = []
             subject_list = (
                 subjects
                 if isinstance(subjects, list)
@@ -264,7 +267,11 @@ class GenericShipper(Shipper):
             for i in range(0, max(len(subject_list), 1), 10):
                 batch = subject_list[i : i + 10]
                 _, q = build_search(
-                    resolved, search_date, batch, forwarding_header, is_yahoo=is_yahoo
+                    resolved,
+                    search_date,
+                    batch,
+                    header=forwarding_header,
+                    is_yahoo=is_yahoo,
                 )
                 queries.append(
                     QuerySpec(
@@ -285,7 +292,11 @@ class GenericShipper(Shipper):
                 for i in range(0, max(len(subject_list), 1), 10):
                     batch = subject_list[i : i + 10]
                     _, q = build_search(
-                        resolved, date, batch, forwarding_header, is_yahoo=is_yahoo
+                        resolved,
+                        date,
+                        batch,
+                        header=forwarding_header,
+                        is_yahoo=is_yahoo,
                     )
                     queries.append(
                         QuerySpec(
@@ -507,7 +518,7 @@ class GenericShipper(Shipper):
             account=account,
             address=email_addresses,
             date=date,
-            subject=subjects,
+            subject=[] if config.get("local_subject") else subjects,
             body=config.get(ATTR_BODY, ""),
             header=forwarding_header,
         )
@@ -731,6 +742,10 @@ class GenericShipper(Shipper):
                 body_count,
                 cache,
             )
+            # Local-subject rules match notification messages, not occurrences
+            # of redundant body phrases or multipart alternatives.
+            if config.get("local_subject") and not body_count:
+                count = len(matched_ids)
             return current_count + count, matched_ids
         return current_count + len(ids), list(ids)
 
