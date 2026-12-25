@@ -1,15 +1,12 @@
 """Test Mail and Packages config flow."""
 
-import contextlib
 import logging
 import ssl
-import tempfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import voluptuous as vol
 from aioimaplib import AioImapException
-from anyio import Path
 from homeassistant import config_entries, setup
 from homeassistant.const import CONF_HOST, CONF_RESOURCES
 from homeassistant.core import HomeAssistant
@@ -2832,35 +2829,34 @@ async def test_reconfig_storage_error(
     assert result["errors"] == {"storage": "path_not_found"}
 
 
-async def test_walmart_custom_image_validation():
+@pytest.fixture
+def custom_image_path(tmp_path):
+    """Let pytest clean up the image outside the Home Assistant event loop."""
+    path = tmp_path / "custom.jpg"
+    path.write_bytes(b"fake image data")
+    return str(path)
+
+
+async def test_walmart_custom_image_validation(custom_image_path):
     """Test Walmart custom image file validation."""
     # Test 1: Valid Walmart custom image file
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp_file:
-        temp_file_path = temp_file.name
-        temp_file.write(b"fake image data")
+    temp_file_path = custom_image_path
+    user_input = {
+        CONF_WALMART_CUSTOM_IMG: True,
+        CONF_WALMART_CUSTOM_IMG_FILE: temp_file_path,
+        CONF_GENERATE_MP4: False,
+        CONF_CUSTOM_IMG: False,
+        CONF_AMAZON_CUSTOM_IMG: False,
+        CONF_UPS_CUSTOM_IMG: False,
+        CONF_GENERIC_CUSTOM_IMG: False,
+    }
 
-    try:
-        user_input = {
-            CONF_WALMART_CUSTOM_IMG: True,
-            CONF_WALMART_CUSTOM_IMG_FILE: temp_file_path,
-            CONF_GENERATE_MP4: False,
-            CONF_CUSTOM_IMG: False,
-            CONF_AMAZON_CUSTOM_IMG: False,
-            CONF_UPS_CUSTOM_IMG: False,
-            CONF_GENERIC_CUSTOM_IMG: False,
-        }
+    errors, validated_input = await _validate_user_input(user_input)
 
-        errors, validated_input = await _validate_user_input(user_input)
-
-        # Should not have file_not_found error for Walmart custom image
-        assert CONF_WALMART_CUSTOM_IMG_FILE not in errors
-        assert validated_input[CONF_WALMART_CUSTOM_IMG] is True
-        assert validated_input[CONF_WALMART_CUSTOM_IMG_FILE] == temp_file_path
-
-    finally:
-        # Clean up temp file
-        with contextlib.suppress(OSError):
-            await Path(temp_file_path).unlink(missing_ok=True)
+    # Should not have file_not_found error for Walmart custom image
+    assert CONF_WALMART_CUSTOM_IMG_FILE not in errors
+    assert validated_input[CONF_WALMART_CUSTOM_IMG] is True
+    assert validated_input[CONF_WALMART_CUSTOM_IMG_FILE] == temp_file_path
 
     # Test 2: Invalid Walmart custom image file (doesn't exist)
     user_input = {
@@ -3000,7 +2996,9 @@ async def test_walmart_custom_image_in_config_flow(hass, mock_imap_no_email):
         )
 
 
-async def test_generic_custom_image_validation(hass: HomeAssistant, mock_imap_no_email):
+async def test_generic_custom_image_validation(
+    hass: HomeAssistant, mock_imap_no_email, custom_image_path
+):
     """Test validation of generic custom image file."""
     # Test with non-existent file
     user_input = {
@@ -3028,23 +3026,14 @@ async def test_generic_custom_image_validation(hass: HomeAssistant, mock_imap_no
     assert "file_not_found" in errors["generic_custom_img_file"]
 
     # Test with existing file
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as temp_file:
-        temp_file_path = temp_file.name
-        temp_file.write(b"fake image data")
+    temp_file_path = custom_image_path
+    user_input["generic_custom_img_file"] = temp_file_path
 
-    try:
-        user_input["generic_custom_img_file"] = temp_file_path
+    errors, validated_input = await _validate_user_input(user_input)
 
-        errors, validated_input = await _validate_user_input(user_input)
-
-        # Should not have validation error for existing file
-        assert "generic_custom_img_file" not in errors
-        assert validated_input[CONF_GENERIC_CUSTOM_IMG_FILE] == temp_file_path
-
-    finally:
-        # Clean up temp file
-        with contextlib.suppress(OSError):
-            await Path(temp_file_path).unlink(missing_ok=True)
+    # Should not have validation error for existing file
+    assert "generic_custom_img_file" not in errors
+    assert validated_input[CONF_GENERIC_CUSTOM_IMG_FILE] == temp_file_path
 
 
 async def test_generic_custom_image_in_config_flow(
@@ -3334,37 +3323,28 @@ async def test_migration_to_version_13(hass: HomeAssistant, mock_imap_no_email):
     assert entry.data["walmart_custom_img"] is False
 
 
-async def test_walmart_config_flow_integration():
+async def test_walmart_config_flow_integration(custom_image_path):
     """Test that Walmart custom image support is properly integrated into config flow."""
     # Test 1: Validate Walmart custom image file exists
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".jpg") as temp_file:
-        temp_file_path = temp_file.name
-        temp_file.write(b"fake image data")
+    temp_file_path = custom_image_path
+    user_input = {
+        CONF_WALMART_CUSTOM_IMG: True,
+        CONF_WALMART_CUSTOM_IMG_FILE: temp_file_path,
+        CONF_GENERATE_MP4: False,
+        CONF_CUSTOM_IMG: False,
+        CONF_AMAZON_CUSTOM_IMG: False,
+        CONF_UPS_CUSTOM_IMG: False,
+        CONF_GENERIC_CUSTOM_IMG: False,
+    }
 
-    try:
-        user_input = {
-            CONF_WALMART_CUSTOM_IMG: True,
-            CONF_WALMART_CUSTOM_IMG_FILE: temp_file_path,
-            CONF_GENERATE_MP4: False,
-            CONF_CUSTOM_IMG: False,
-            CONF_AMAZON_CUSTOM_IMG: False,
-            CONF_UPS_CUSTOM_IMG: False,
-            CONF_GENERIC_CUSTOM_IMG: False,
-        }
+    errors, validated_input = await _validate_user_input(user_input)
 
-        errors, validated_input = await _validate_user_input(user_input)
-
-        # Should not have file_not_found error for Walmart custom image
-        assert CONF_WALMART_CUSTOM_IMG_FILE not in errors, (
-            "Walmart custom image file should be valid"
-        )
-        assert validated_input[CONF_WALMART_CUSTOM_IMG] is True
-        assert validated_input[CONF_WALMART_CUSTOM_IMG_FILE] == temp_file_path
-
-    finally:
-        # Clean up temp file
-        with contextlib.suppress(OSError):
-            await Path(temp_file_path).unlink(missing_ok=True)
+    # Should not have file_not_found error for Walmart custom image
+    assert CONF_WALMART_CUSTOM_IMG_FILE not in errors, (
+        "Walmart custom image file should be valid"
+    )
+    assert validated_input[CONF_WALMART_CUSTOM_IMG] is True
+    assert validated_input[CONF_WALMART_CUSTOM_IMG_FILE] == temp_file_path
 
     # Test 2: Validate Walmart custom image file does not exist
     user_input = {
