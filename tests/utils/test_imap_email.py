@@ -2262,3 +2262,30 @@ async def test_batch_fetch_stops_after_rejected_select():
     assert await email_fetch_batch(account, [b"Archive/42"]) == ("BAD", [])
     account.uid.assert_not_awaited()
     account.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "failure", [TimeoutError, AioImapException, OSError, asyncio.CancelledError]
+)
+async def test_logout_closes_failed_transport(failure):
+    """Stop the socket on failed cleanup and preserve external cancellation."""
+    account = MagicMock()
+    account.protocol.transport = MagicMock(spec=asyncio.Transport)
+    account.logout = AsyncMock(side_effect=failure("interrupted"))
+    if failure is asyncio.CancelledError:
+        with pytest.raises(asyncio.CancelledError):
+            await logout(account)
+    else:
+        await logout(account)
+    account.protocol.transport.close.assert_called_once_with()
+
+
+async def test_logout_close_failure_preserves_cancellation():
+    """A transport that has already gone away must not mask cancellation."""
+    account = MagicMock()
+    account.protocol.transport = MagicMock(spec=asyncio.Transport)
+    account.protocol.transport.close.side_effect = OSError("closed")
+    account.logout = AsyncMock(side_effect=asyncio.CancelledError)
+    with pytest.raises(asyncio.CancelledError):
+        await logout(account)
+    account.protocol.transport.close.assert_called_once_with()
