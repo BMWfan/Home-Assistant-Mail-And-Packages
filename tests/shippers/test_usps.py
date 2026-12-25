@@ -115,7 +115,7 @@ async def test_new_informed_delivery_emails_class(
         ),
         patch(
             "custom_components.mail_and_packages.shippers.usps.get_formatted_date",
-            return_value="25-Sep-2020",
+            return_value="31-Oct-2022",
         ),
     ):
         result = await shipper.process(
@@ -151,7 +151,7 @@ async def test_informed_digest_no_mail_class(
         patch("custom_components.mail_and_packages.shippers.usps.shutil.copyfile"),
         patch(
             "custom_components.mail_and_packages.shippers.usps.get_formatted_date",
-            return_value="25-Sep-2020",
+            return_value="21-Nov-2020",
         ),
     ):
         result = await shipper.process(
@@ -922,14 +922,16 @@ async def test_usps_announcement_attachment_before_randomization(
 
 
 @pytest.mark.asyncio
-async def test_usps_process_uses_search_date_for_all_digests(hass, tmp_path):
+@pytest.mark.parametrize("include_today", [True, False])
+async def test_usps_process_uses_search_date_for_all_digests(
+    hass, tmp_path, include_today
+):
     """The search and all digest filters use the same local calendar date."""
     shipper = USPSShipper(
         hass, {"image_path": str(tmp_path), "usps_image": "mail_today.gif"}
     )
     old = (
-        b"Subject: Your Daily Digest for Thu, Dec 31\r\n\r\n"
-        b"image-no-mailpieces700.jpg"
+        b"Subject: Your Daily Digest for Thu, Dec 31\r\n\r\nimage-no-mailpieces700.jpg"
     )
     today = (
         b"Subject: Your Daily Digest for Fri, Jan 1\r\n"
@@ -943,10 +945,13 @@ async def test_usps_process_uses_search_date_for_all_digests(hass, tmp_path):
             return_value="01-Jan-2027",
         ) as search_date,
         patch.object(
-            shipper, "_search_informed_delivery", return_value=("OK", [b"1 2"])
+            shipper,
+            "_search_informed_delivery",
+            return_value=("OK", [b"1 2" if include_today else b"1"]),
         ) as search,
         patch.object(shipper, "_setup_image_directory", return_value=True),
         patch.object(shipper, "_generate_mail_image") as generate,
+        patch.object(shipper, "_copy_nomail_image") as no_mail,
         patch(
             "custom_components.mail_and_packages.shippers.usps.email_fetch",
             side_effect=[("OK", [old]), ("OK", [today])],
@@ -954,9 +959,14 @@ async def test_usps_process_uses_search_date_for_all_digests(hass, tmp_path):
     ):
         account = AsyncMock()
         result = await shipper.process(account, "today", "usps_mail")
-    assert result[ATTR_COUNT] == 1
+    assert result[ATTR_COUNT] == int(include_today)
     search_date.assert_called_once()
     search.assert_awaited_once_with(account, "01-Jan-2027")
-    generate.assert_awaited_once()
-    assert len(generate.call_args.args[0]) == 1
-    assert len(list(tmp_path.iterdir())) == 1
+    if include_today:
+        generate.assert_awaited_once()
+        assert len(generate.call_args.args[0]) == 1
+        no_mail.assert_not_awaited()
+    else:
+        generate.assert_not_awaited()
+        no_mail.assert_awaited_once()
+    assert len(list(tmp_path.iterdir())) == int(include_today)
