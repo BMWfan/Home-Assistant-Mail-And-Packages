@@ -590,12 +590,12 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         today_iso: str,
     ) -> None:
         """Update in-transit tracking state and override sensor counts."""
+        tracking_details = dict(tracking_details)
+        self._apply_pickup(data, tracking_details, today_iso)
         # Full per-number detail (incl. 17track's event "history") only
         # lives in the universal shipper's own lists -- look it up by
         # number so a delivered record retains its event history instead of
         # losing it the moment the number drops out of active tracking.
-        tracking_details = dict(tracking_details)
-        self._apply_pickup(data, tracking_details, today_iso)
         details_by_number = {
             item.get("number"): item
             for item in (
@@ -1078,13 +1078,15 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             if not isinstance(value, int) or value <= 0:
                 continue
 
+            # This total includes parcels already waiting in a locker.
+            if key == "inpost_pl_packages" and data.get("inpost_pl_ready"):
+                continue
+
             # Add exceptions for all shippers
             if key.endswith("_exception") and key != "zpackages_exception":
                 transit += value
                 continue
 
-            if key == "inpost_pl_packages" and data.get("inpost_pl_ready"):
-                continue
             # Match shipper prefix
             shipper = next((s for s in const.SHIPPERS if key.startswith(s)), None)
             if not shipper or shipper in shippers_counted:

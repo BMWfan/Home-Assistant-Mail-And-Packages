@@ -106,7 +106,7 @@ class GenericShipper(Shipper):
         if (
             since_date
             and sensor_type.endswith(
-                ("_delivering", "_exception", "_delivered", "_packages", "_ready")
+                ("_delivering", "_exception", "_delivered", "_packages")
             )
             and sensor_type != "post_de_delivering"
         ):
@@ -131,7 +131,7 @@ class GenericShipper(Shipper):
         count, found_data, image_found = await self._search_for_emails(
             account,
             email_addresses,
-            search_date,
+            self._pickup_window(sensor_type, search_date, since_date),
             subjects,
             config,
             shipper_cfg,
@@ -139,10 +139,6 @@ class GenericShipper(Shipper):
             result,
             cache,
             forwarding_header,
-        )
-
-        result.update(
-            await self._ready_deadlines(sensor_type, account, found_data, cache)
         )
 
         # Process tracking numbers
@@ -181,6 +177,9 @@ class GenericShipper(Shipper):
             count = len(today_tracking) if today_tracking else today_count
             result[ATTR_TRACKING] = today_tracking
 
+        result.update(
+            await self._ready_deadlines(sensor_type, account, found_data, cache)
+        )
         result[ATTR_COUNT] = count
         if shipper_cfg:
             image_attr = f"{shipper_cfg['name']}_image"
@@ -255,7 +254,7 @@ class GenericShipper(Shipper):
             if (
                 since_date
                 and sensor_type.endswith(
-                    ("_delivering", "_exception", "_delivered", "_packages", "_ready")
+                    ("_delivering", "_exception", "_delivered", "_packages")
                 )
                 and sensor_type != "post_de_delivering"
             ):
@@ -264,6 +263,7 @@ class GenericShipper(Shipper):
             # Local-subject rules share the broad sender/date cache entry.
             if cfg.get("local_subject"):
                 subjects = []
+            search_date = self._pickup_window(sensor_type, search_date, since_date)
             subject_list = (
                 subjects
                 if isinstance(subjects, list)
@@ -666,6 +666,11 @@ class GenericShipper(Shipper):
                 await self._check_amazon_mentions(account, matched_ids, result, cache)
 
         return count, image_found
+
+    @staticmethod
+    def _pickup_window(sensor_type: str, date: str, since_date: str | None) -> str:
+        """Search prior locker placements as well as today's notices."""
+        return since_date if since_date and sensor_type.endswith("_ready") else date
 
     async def _ready_deadlines(self, sensor_type, account, found_data, cache):
         """Read only matching locker notifications."""
