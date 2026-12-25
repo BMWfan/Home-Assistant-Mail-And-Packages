@@ -145,11 +145,12 @@ class GenericShipper(Shipper):
             forwarding_header,
         )
 
-        # Keep same-day notices separate from the extended, body-filtered
-        # search. Combine before deduplicating shipment numbers.
+        tracking = await self._process_tracking_numbers(
+            sensor_type, found_data, account, cache
+        )
         if notice := config.get("today_notice"):
             header, addresses = self._resolve_forwarding(notice[ATTR_EMAIL])
-            extra, ids, _ = await self._search_for_emails(
+            _, ids, _ = await self._search_for_emails(
                 account,
                 addresses,
                 date,
@@ -161,16 +162,16 @@ class GenericShipper(Shipper):
                 cache,
                 header,
             )
-            count += extra
-            found_data.extend(ids)
-
-        # Process tracking numbers
-        result[ATTR_TRACKING] = await self._process_tracking_numbers(
-            sensor_type,
-            found_data,
-            account,
-            cache,
-        )
+            # Forwarding and custom rules can return the same folder-qualified UID.
+            matched = set(b" ".join(found_data).split())
+            additional = [uid for uid in b" ".join(ids).split() if uid not in matched]
+            count += len(additional)
+            slots = await self._process_tracking_numbers(
+                sensor_type, additional, account, cache
+            )
+            result["_dpd_uk_today"] = [tid for tid in slots if tid not in tracking]
+            tracking.extend(result["_dpd_uk_today"])
+        result[ATTR_TRACKING] = tracking
         if result[ATTR_TRACKING]:
             count = len(result[ATTR_TRACKING])
 

@@ -591,6 +591,9 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             )
             if item.get("number")
         }
+        # Time-slot notices are valid for one scan date only. Keep the
+        # tracking IDs for display without extending persistent transit state.
+        slots = set(data.pop("_dpd_uk_today", []))
         prefixes: set[str] = set(self._in_transit_tracking.keys())
         for sensor_key in tracking_details:
             prefix = "_".join(sensor_key.split("_")[:-1])
@@ -613,6 +616,12 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             delivering += list(tracking_details.get(f"{prefix}_exception", []))
             delivered = list(tracking_details.get(f"{prefix}_delivered", []))
 
+            today_only = (
+                slots.intersection(delivering).difference(delivered)
+                if prefix == "dpd_uk"
+                else set()
+            )
+            delivering = [tid for tid in delivering if tid not in today_only]
             delivered_removed = self._update_tracking_for_prefix(
                 prefix, delivering, delivered, today_iso, MAX_TRACKING_AGE_DAYS
             )
@@ -627,7 +636,9 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                     }
                 )
 
-            in_transit = self._in_transit_tracking.get(prefix, {})
+            in_transit = dict.fromkeys(
+                sorted(today_only), today_iso
+            ) | self._in_transit_tracking.get(prefix, {})
             # A carrier that reported DELIVERING/EXCEPTION tracking details
             # this scan must have its count overridden even when the
             # in-transit map ends up EMPTY: when every tracked package has a
@@ -1015,7 +1026,14 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             if shipper not in const.SHIPPERS or shipper in shippers_counted:
                 continue
 
-            # Priority: _delivering (preferred generic state) or _packages
+            # A derived total includes deliveries. Prefer even a zero
+            # delivering count when the regional carrier supplies one.
+            if (
+                key.endswith("_packages")
+                and f"{shipper}_delivering" in data
+                and const.SENSOR_DATA.get(key) == {}
+            ):
+                continue
             if key.endswith(("_delivering", "_packages")):
                 transit += value
                 shippers_counted.add(shipper)

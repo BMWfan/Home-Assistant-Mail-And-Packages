@@ -164,3 +164,16 @@ async def test_dpd_uk_slot(hass, mock_imap, subject, tracking, expected):
     assert not second["body"]
     assert result[ATTR_COUNT] == expected
     assert result[ATTR_TRACKING] == ([tracking] if tracking else [])
+
+
+async def test_dpd_slot_overlapping_search(hass, mock_imap):
+    """The same untracked forwarded message must count only once."""
+    shipper = GenericShipper(hass, {})
+    with (
+        patch.object(
+            shipper, "_search_for_emails", return_value=(1, [b"folder/5"], False)
+        ),
+        patch.object(shipper, "_process_tracking_numbers", return_value=[]),
+    ):
+        result = await shipper.process(mock_imap, "today", "dpd_uk_delivering")
+    assert result[ATTR_COUNT] == 1

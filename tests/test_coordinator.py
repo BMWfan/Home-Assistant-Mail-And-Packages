@@ -1159,3 +1159,28 @@ async def test_dpd_regional_transit_counts(hass):
         "dpd_unknown_delivering": 9,
     }
     assert coordinator._sum_transit_counts(data) == 6
+
+
+async def test_dpd_slots_expire_without_losing_legacy_tracking(hass):
+    """Only legacy notices persist across midnight, and deliveries are not transit."""
+    with patch("homeassistant.helpers.frame.report_usage"):
+        coordinator = MailDataUpdateCoordinator(hass, FAKE_CONFIG_DATA)
+    data = {"_dpd_uk_today": ["slot"], "dpd_uk_delivering": 2}
+    coordinator._apply_tracking_state(
+        data, {"dpd_uk_delivering": ["slot", "legacy"]}, "2026-12-01"
+    )
+    assert set(data["dpd_uk_tracking"]) == {"slot", "legacy"}
+    next_day = {}
+    coordinator._apply_tracking_state(next_day, {}, "2026-12-02")
+    assert next_day["dpd_uk_tracking"] == ["legacy"]
+    assert (
+        coordinator._sum_transit_counts(
+            {
+                "dpd_delivering": 1,
+                "dpd_uk_delivering": 0,
+                "dpd_uk_delivered": 1,
+                "dpd_uk_packages": 1,
+            }
+        )
+        == 1
+    )
