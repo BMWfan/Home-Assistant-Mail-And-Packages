@@ -568,6 +568,7 @@ SENSOR_DATA = {
             "staan vanavond voor de deur",
             "komen we bij je langs",
         ],
+        "count_matched_mail_once": True,
         "body": [
             "scheduled for delivery TODAY",
             "zostanie dziś do Państwa doręczona",

@@ -742,9 +742,11 @@ class GenericShipper(Shipper):
                 body_count,
                 cache,
             )
-            # Local-subject rules match notification messages, not occurrences
-            # of redundant body phrases or multipart alternatives.
-            if config.get("local_subject") and not body_count:
+            # Opted-in notification rules count matched messages, not
+            # redundant body phrases or multipart alternatives.
+            if not body_count and (
+                config.get("local_subject") or config.get("count_matched_mail_once")
+            ):
                 count = len(matched_ids)
             return current_count + count, matched_ids
         return current_count + len(ids), list(ids)
