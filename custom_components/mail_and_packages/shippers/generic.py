@@ -37,6 +37,7 @@ from custom_components.mail_and_packages.utils.imap import (
     email_fetch_headers,
     email_search,
 )
+from custom_components.mail_and_packages.utils.pickup_deadline import extract_deadlines
 from custom_components.mail_and_packages.utils.shipper import (
     generic_delivery_image_extraction,
     get_tracking,
@@ -136,7 +137,7 @@ class GenericShipper(Shipper):
         count, found_data, image_found = await self._search_for_emails(
             account,
             email_addresses,
-            search_date,
+            self._pickup_window(sensor_type, search_date, since_date),
             subjects,
             config,
             shipper_cfg,
@@ -202,6 +203,9 @@ class GenericShipper(Shipper):
             count = len(today_tracking) if today_tracking else today_count
             result[ATTR_TRACKING] = today_tracking
 
+        result.update(
+            await self._ready_deadlines(sensor_type, account, found_data, cache)
+        )
         result[ATTR_COUNT] = count
         if shipper_cfg:
             image_attr = f"{shipper_cfg['name']}_image"
@@ -296,6 +300,7 @@ class GenericShipper(Shipper):
             # Local-subject rules share the broad sender/date cache entry.
             if cfg.get("local_subject"):
                 subjects = []
+            search_date = self._pickup_window(sensor_type, search_date, since_date)
             subject_list = (
                 subjects
                 if isinstance(subjects, list)
@@ -375,7 +380,7 @@ class GenericShipper(Shipper):
             # Expose per-sensor raw tracking for coordinator state management.
             # Keyed as "_tracking_details" to distinguish from the public data dict.
             if tracking and sensor.endswith(
-                ("_delivering", "_delivered", "_exception")
+                ("_delivering", "_delivered", "_exception", "_ready")
             ):
                 res.setdefault("_tracking_details", {})[sensor] = list(tracking)
 
@@ -698,6 +703,24 @@ class GenericShipper(Shipper):
                 await self._check_amazon_mentions(account, matched_ids, result, cache)
 
         return count, image_found
+
+    @staticmethod
+    def _pickup_window(sensor_type: str, date: str, since_date: str | None) -> str:
+        """Search prior locker placements as well as today's notices."""
+        return since_date if since_date and sensor_type.endswith("_ready") else date
+
+    async def _ready_deadlines(self, sensor_type, account, found_data, cache):
+        """Read only matching locker notifications."""
+        result = {}
+        if sensor_type == "inpost_pl_ready":
+            result["inpost_pl_ready_deadlines"] = await extract_deadlines(
+                account,
+                found_data,
+                SENSOR_DATA["inpost_pl_tracking"][ATTR_PATTERN][0],
+                cache,
+            )
+
+        return result
 
     async def _process_tracking_numbers(
         self,

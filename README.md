@@ -40,6 +40,14 @@ See the [wiki](https://github.com/moralmunky/Home-Assistant-Mail-And-Packages/wi
 > - `sensor.mail_image_system_path`
 > - `sensor.mail_image_url` *(requires `External_URL` or `Internal_URL` to be set in HA general settings)*
 
+### InPost Poland pickup
+
+**Mail InPost.pl Ready** and **Mail Packages Ready** distinguish a parcel waiting in a locker from a completed pickup. Enable the entities in Home Assistant if needed. A locker placement message now counts as ready. An actual collection confirmation takes priority over an older ready notice. The summary currently covers InPost Poland. 17TRACK remains authoritative when configured.
+
+For tracked parcels, the ready sensors expose `tracking_#`, plus `pickup_deadlines`, `next_pickup_deadline` and `pickup_hours_remaining` when a Polish notification supplies an explicit date and time for a single waybill. Dates use Home Assistant's local time zone. Remaining hours refresh during scans and stop at zero. A deadline alone never implies collection. Untracked notices can only contribute during the mail search window.
+
+Ready records use the mailbox's existing private tracking store, with the same 14-day stale-record policy. Older stores load without conversion. For rollback, back up Home Assistant before upgrading. An older version ignores the optional pickup records and may drop them on the next save. Restore the backup to recover the prior tracking snapshot.
+
 ## Installation
 
 ### HACS (recommended)

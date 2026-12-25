@@ -73,7 +73,13 @@ _LOGGER = logging.getLogger(__name__)
 # sensors with these suffixes are skipped: the API is the authoritative
 # status source, and each skipped sensor saves IMAP commands on servers
 # with tight per-connection command budgets (e.g. Exchange Online).
-_STATUS_SENSOR_SUFFIXES = ("_delivering", "_delivered", "_exception", "_packages")
+_STATUS_SENSOR_SUFFIXES = (
+    "_delivering",
+    "_delivered",
+    "_exception",
+    "_packages",
+    "_ready",
+)
 
 
 @dataclass
@@ -109,6 +115,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         self._in_transit_tracking: dict[str, dict[str, str]] = {}
         self._history: list[dict] = []
         self._history_backfilled = False
+        self._pickup: dict[str, dict[str, str]] = {}
         self._manual_tracking: dict[str, dict] = {}
         self._tracking_loaded = False
         self._universal = UniversalTrackingShipper(hass, config)
@@ -528,6 +535,12 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             if (
                 active_resources
                 and sensor not in active_resources
+                and not (
+                    sensor in {"inpost_pl_ready", "inpost_pl_delivered"}
+                    and {"inpost_pl_ready", "inpost_pl_delivered"}.intersection(
+                        active_resources
+                    )
+                )
                 and sensor not in self._ALWAYS_SCANNED_SENSORS
                 and sensor not in binary_data_sensors
             ):
@@ -579,6 +592,8 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         today_iso: str,
     ) -> None:
         """Update in-transit tracking state and override sensor counts."""
+        tracking_details = dict(tracking_details)
+        self._apply_pickup(data, tracking_details, today_iso)
         # Full per-number detail (incl. 17track's event "history") only
         # lives in the universal shipper's own lists -- look it up by
         # number so a delivered record retains its event history instead of
@@ -671,6 +686,57 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 data[f"{prefix}_packages"] = len(in_transit) + (
                     delivered_count if isinstance(delivered_count, int) else 0
                 )
+
+        if data.get("inpost_pl_ready"):
+            data["inpost_pl_packages"] = (
+                data.get("inpost_pl_delivering", 0)
+                + data.get("inpost_pl_delivered", 0)
+                + data["inpost_pl_ready"]
+            )
+
+    def _apply_pickup(self, data, details, today_iso):
+        """Move parcels from transit to ready, with actual collection taking priority."""
+        if self.config.get(const.CONF_17TRACK_API_KEY):
+            return
+        ready = details.pop("inpost_pl_ready", [])
+        deadlines = data.pop("inpost_pl_ready_deadlines", {})
+        transit = self._in_transit_tracking.get("inpost_pl", {})
+        cutoff = (
+            datetime.date.fromisoformat(today_iso)
+            - timedelta(days=MAX_TRACKING_AGE_DAYS)
+        ).isoformat()
+        collected = set(details.get("inpost_pl_delivered", []))
+        for number in set(ready) - collected:
+            record = self._pickup.setdefault(
+                number,
+                {
+                    "seen": today_iso,
+                    "first": transit.get(number, today_iso),
+                },
+            )
+            if number in deadlines:
+                record["deadline"] = deadlines[number]
+        for number in collected:
+            if record := self._pickup.pop(number, None):
+                # Restore first sighting for the normal delivery history path.
+                self._in_transit_tracking.setdefault("inpost_pl", {}).setdefault(
+                    number, record["first"]
+                )
+        self._pickup = {n: r for n, r in self._pickup.items() if r["seen"] >= cutoff}
+        if self._pickup:
+            key = "inpost_pl_delivering"
+            for number in self._pickup:
+                transit.pop(number, None)
+            if key in details:
+                details[key] = [n for n in details[key] if n not in self._pickup]
+        untracked = 0 if ready else data.get("inpost_pl_ready", 0)
+        data["inpost_pl_ready"] = data["zpackages_ready"] = (
+            len(self._pickup) + untracked
+        )
+        data["inpost_pl_ready_tracking"] = list(self._pickup)
+        data["inpost_pl_ready_deadlines"] = {
+            n: r["deadline"] for n, r in self._pickup.items() if "deadline" in r
+        }
 
     def _update_tracking_for_prefix(
         self,
@@ -949,6 +1015,14 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 "Loaded %d tracked prefix(es) from storage",
                 len(self._in_transit_tracking),
             )
+        if stored and isinstance(stored.get("pickup"), dict):
+            self._pickup = {
+                n: r
+                for n, r in stored["pickup"].items()
+                if isinstance(r, dict)
+                and isinstance(r.get("first"), str)
+                and isinstance(r.get("seen"), str)
+            }
         if stored and isinstance(stored.get("history"), list):
             self._history = stored["history"]
             _LOGGER.debug(
@@ -972,6 +1046,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 "history": self._history,
                 "history_backfilled": self._history_backfilled,
                 "manual": self._manual_tracking,
+                **({"pickup": self._pickup} if self._pickup else {}),
             }
         )
 
@@ -1014,6 +1089,10 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
 
         for key, value in data.items():
             if not isinstance(value, int) or value <= 0:
+                continue
+
+            # The derived total includes both waiting and collected parcels.
+            if key == "inpost_pl_packages" and "inpost_pl_delivering" in data:
                 continue
 
             # Add exceptions for all shippers

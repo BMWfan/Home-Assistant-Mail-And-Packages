@@ -9,6 +9,7 @@ from custom_components.mail_and_packages.const import (
     AMAZON_ORDER_TRACKING,
 )
 from custom_components.mail_and_packages.coordinator import MailDataUpdateCoordinator
+from custom_components.mail_and_packages.shippers.generic import GenericShipper
 
 
 @pytest.fixture
@@ -324,3 +325,88 @@ async def test_backfill_history_ignores_non_delivered_entries(coordinator):
 
     assert coordinator._history == []
     assert coordinator._history_backfilled is True
+
+
+async def test_pickup_transitions(coordinator):
+    """Ready overrides transit, survives reload and yields to collection exactly once."""
+    number = "123456789012345678901234"
+    deadline = "2026-12-05T16:30:00+01:00"
+    coordinator._in_transit_tracking = {"inpost_pl": {number: "2026-12-01"}}
+    data = coordinator._initialize_data()
+    data["inpost_pl_ready_deadlines"] = {number: deadline}
+    details = {"inpost_pl_delivering": [number], "inpost_pl_ready": [number]}
+    coordinator._apply_tracking_state(data, details, "2026-12-03")
+    coordinator._aggregate_package_counts(data)
+    assert (
+        data["inpost_pl_ready"]
+        == data["zpackages_ready"]
+        == data["inpost_pl_packages"]
+        == 1
+    )
+    assert data["zpackages_transit"] == data["zpackages_delivered"] == 0
+    assert coordinator._history == []
+    await coordinator._async_save_tracking()
+    coordinator._store.async_load.return_value = (
+        coordinator._store.async_save.call_args.args[0]
+    )
+    coordinator._pickup = {}
+    await coordinator._async_load_tracking()
+    data = coordinator._initialize_data()
+    coordinator._apply_tracking_state(data, {}, "2026-12-04")
+    assert data["inpost_pl_ready_deadlines"] == {number: deadline}
+    details = {"inpost_pl_ready": [number], "inpost_pl_delivered": [number]}
+    for _ in range(2):
+        data = coordinator._initialize_data()
+        coordinator._apply_tracking_state(data, details, "2026-12-05")
+        assert data["zpackages_ready"] == 0
+        assert data["inpost_pl_ready_deadlines"] == {}
+    assert len(coordinator._history) == 1
+    assert coordinator._history[0]["first_seen"] == "2026-12-01"
+
+
+async def test_pickup_expiry_without_delivery(coordinator):
+    """Stale ready status expires without inventing a delivery or deadline."""
+    coordinator._apply_tracking_state({}, {"inpost_pl_ready": ["A"]}, "2026-12-01")
+    data = {}
+    coordinator._apply_tracking_state(data, {}, "2026-12-16")
+    assert data["zpackages_ready"] == 0
+    assert coordinator._history == []
+
+
+async def test_ready_only_checks_collection(coordinator):
+    """The legacy ready-only resource selection must still discover collections."""
+    account = AsyncMock()
+    with (
+        patch.object(coordinator, "_shipper", return_value=None) as select,
+        patch.object(coordinator, "_prefetch_imap_searches", return_value=account),
+    ):
+        await coordinator._update_shippers(
+            account, {"resources": ["inpost_pl_ready"]}, "today", "earlier", AsyncMock()
+        )
+    sensors = {call.args[1] for call in select.call_args_list}
+    assert {"inpost_pl_ready", "inpost_pl_delivered"} <= sensors
+
+
+async def test_collected_package_is_not_transit(coordinator, hass):
+    """A delivered-only derived package total must never resurrect transit."""
+    shipper = GenericShipper(hass, {})
+    sensors = ["inpost_pl_delivering", "inpost_pl_delivered", "inpost_pl_packages"]
+    with patch.object(
+        shipper,
+        "process",
+        side_effect=[
+            {"count": 0, "tracking": []},
+            {"count": 1, "tracking": ["parcel"], "pre_filtered_tracking": ["parcel"]},
+            {"count": 0, "tracking": []},
+        ],
+    ):
+        batch = await shipper.process_batch(AsyncMock(), "today", sensors, AsyncMock())
+    assert batch["inpost_pl_packages"] == 1
+    coordinator._apply_tracking_state({}, {"inpost_pl_ready": ["parcel"]}, "2026-12-01")
+    data = coordinator._initialize_data()
+    details = batch.pop("_tracking_details")
+    data.update(batch)
+    coordinator._apply_tracking_state(data, details, "2026-12-02")
+    coordinator._aggregate_package_counts(data)
+    assert data["zpackages_delivered"] == 1
+    assert data["zpackages_ready"] == data["zpackages_transit"] == 0
