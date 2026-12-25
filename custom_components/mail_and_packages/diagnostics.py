@@ -28,6 +28,7 @@ REDACT_KEYS = {
     "auth_implementation",
     "dhl_brief_tokens",
     "seventeen_track_api_key",
+    "inpost_pl_ready_deadlines",
 }
 
 

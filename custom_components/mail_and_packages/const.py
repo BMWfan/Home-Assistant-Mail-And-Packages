@@ -656,7 +656,6 @@ SENSOR_DATA = {
         "subject": [
             "InPost - Potwierdzenie odbioru",
             "Potwierdzenie odbioru paczki",
-            "InPost - Paczka umieszczona w Paczkomacie",
         ],
     },
     "inpost_pl_delivering": {
@@ -670,6 +669,15 @@ SENSOR_DATA = {
             "Kod do odbioru Twojej paczki",
             "prawie u Ciebie",
         ],
+    },
+    "inpost_pl_ready": {
+        "local_subject": True,
+        "email": [
+            "powiadomienia@inpost.pl",
+            "info@paczkomaty.pl",
+            "powiadomienia@allegromail.pl",
+        ],
+        "subject": ["Paczka już na Ciebie czeka", "Paczka umieszczona w Paczkomacie"],
     },
     "inpost_pl_packages": {},
     "inpost_pl_tracking": {
@@ -1530,6 +1538,18 @@ SENSOR_TYPES: Final[dict[str, SensorEntityDescription]] = {
         native_unit_of_measurement="package(s)",
         icon="mdi:package-variant",
         key="inpost_pl_delivered",
+    ),
+    "inpost_pl_ready": SensorEntityDescription(
+        name="Mail InPost.pl Ready",
+        key="inpost_pl_ready",
+        native_unit_of_measurement="package(s)",
+        icon="mdi:package-variant-closed",
+    ),
+    "zpackages_ready": SensorEntityDescription(
+        name="Mail Packages Ready",
+        key="zpackages_ready",
+        native_unit_of_measurement="package(s)",
+        icon="mdi:package-variant-closed",
     ),
     "inpost_pl_packages": SensorEntityDescription(
         name="Mail InPost.pl Packages",

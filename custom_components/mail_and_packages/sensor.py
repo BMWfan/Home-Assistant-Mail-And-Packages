@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from . import MailAndPackagesConfigEntry
 from .const import (
@@ -89,6 +90,25 @@ async def async_setup_entry(
     )
 
     async_add_entities(sensors, False)
+
+
+def _pickup_attributes(data: dict) -> dict:
+    """Expose only explicit deadlines and calculate elapsed time in UTC."""
+    result = {ATTR_TRACKING_NUM: data.get("inpost_pl_ready_tracking", [])}
+    deadlines = data.get("inpost_pl_ready_deadlines", {})
+    valid = {}
+    for number, raw in deadlines.items():
+        when = dt_util.parse_datetime(raw) if isinstance(raw, str) else None
+        if when and when.tzinfo:
+            valid[number] = when
+    if valid:
+        earliest = min(valid.values())
+        result["pickup_deadlines"] = {n: t.isoformat() for n, t in valid.items()}
+        result["next_pickup_deadline"] = earliest.isoformat()
+        result["pickup_hours_remaining"] = max(
+            0, round((earliest - dt_util.utcnow()).total_seconds() / 3600, 1)
+        )
+    return result
 
 
 class PackagesSensor(CoordinatorEntity, SensorEntity):
@@ -190,6 +210,8 @@ class PackagesSensor(CoordinatorEntity, SensorEntity):
             if tracking := data.get(self._tracking_key):
                 attr[ATTR_TRACKING_NUM] = tracking
 
+        if self.type in {"inpost_pl_ready", "zpackages_ready"}:
+            return _pickup_attributes(data)
         if "Amazon" in self._name:
             self._add_amazon_attributes(attr, data)
         elif self._name == "Mail USPS Mail":

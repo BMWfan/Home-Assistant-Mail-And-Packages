@@ -36,6 +36,7 @@ from custom_components.mail_and_packages.utils.imap import (
     email_fetch_headers,
     email_search,
 )
+from custom_components.mail_and_packages.utils.pickup_deadline import extract_deadlines
 from custom_components.mail_and_packages.utils.shipper import (
     generic_delivery_image_extraction,
     get_tracking,
@@ -105,7 +106,7 @@ class GenericShipper(Shipper):
         if (
             since_date
             and sensor_type.endswith(
-                ("_delivering", "_exception", "_delivered", "_packages")
+                ("_delivering", "_exception", "_delivered", "_packages", "_ready")
             )
             and sensor_type != "post_de_delivering"
         ):
@@ -138,6 +139,10 @@ class GenericShipper(Shipper):
             result,
             cache,
             forwarding_header,
+        )
+
+        result.update(
+            await self._ready_deadlines(sensor_type, account, found_data, cache)
         )
 
         # Process tracking numbers
@@ -250,7 +255,7 @@ class GenericShipper(Shipper):
             if (
                 since_date
                 and sensor_type.endswith(
-                    ("_delivering", "_exception", "_delivered", "_packages")
+                    ("_delivering", "_exception", "_delivered", "_packages", "_ready")
                 )
                 and sensor_type != "post_de_delivering"
             ):
@@ -338,7 +343,7 @@ class GenericShipper(Shipper):
             # Expose per-sensor raw tracking for coordinator state management.
             # Keyed as "_tracking_details" to distinguish from the public data dict.
             if tracking and sensor.endswith(
-                ("_delivering", "_delivered", "_exception")
+                ("_delivering", "_delivered", "_exception", "_ready")
             ):
                 res.setdefault("_tracking_details", {})[sensor] = list(tracking)
 
@@ -661,6 +666,19 @@ class GenericShipper(Shipper):
                 await self._check_amazon_mentions(account, matched_ids, result, cache)
 
         return count, image_found
+
+    async def _ready_deadlines(self, sensor_type, account, found_data, cache):
+        """Read only matching locker notifications."""
+        result = {}
+        if sensor_type == "inpost_pl_ready":
+            result["inpost_pl_ready_deadlines"] = await extract_deadlines(
+                account,
+                found_data,
+                SENSOR_DATA["inpost_pl_tracking"][ATTR_PATTERN][0],
+                cache,
+            )
+
+        return result
 
     async def _process_tracking_numbers(
         self,

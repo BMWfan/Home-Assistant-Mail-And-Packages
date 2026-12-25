@@ -27,12 +27,12 @@ from custom_components.mail_and_packages.utils.imap import (
     [
         ("inpost_pl_delivered", "Potwierdzenie odbioru paczki"),
         ("inpost_pl_delivering", "Kurier InPost - Kod do odbioru Twojej paczki"),
-        ("inpost_pl_delivered", "InPost - Paczka umieszczona w Paczkomacie"),
+        ("inpost_pl_ready", "InPost - Paczka umieszczona w Paczkomacie"),
     ],
 )
 @pytest.mark.asyncio
 async def test_inpost_new_and_existing_subjects(hass, sensor, subject):
-    """Match decoded subjects without changing existing locker classification."""
+    """Match decoded subjects including pickup-ready locker messages."""
     shipper = GenericShipper(hass, {})
     raw = f"Subject: {Header(subject, 'utf-8').encode()}\r\n\r\n".encode()
     with patch(
