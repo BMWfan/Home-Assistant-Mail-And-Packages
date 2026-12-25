@@ -116,3 +116,51 @@ def test_dpd_uk_handles_sensor():
     assert GenericShipper.handles_sensor("dpd_uk_delivering") is True
     assert GenericShipper.handles_sensor("dpd_uk_delivered") is True
     assert GenericShipper.handles_sensor("dpd_uk_packages") is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("subject", "tracking", "expected"),
+    [
+        ("Your order will be delivered today between 10 and 11", "", 1),
+        ("Your order will be delivered today between 10 and 11", "15085903012345", 1),
+        ("Your order will be delivered tomorrow between 10 and 11", "", 0),
+    ],
+)
+async def test_dpd_uk_slot(hass, mock_imap, subject, tracking, expected):
+    """Use today's window for slot mail without weakening legacy body checks."""
+    shipper = GenericShipper(hass, {})
+    queries = shipper.collect_queries(
+        mock_imap, "today", ["dpd_uk_delivering"], "earlier"
+    )
+    legacy, slot = sorted(queries, key=lambda query: query.since_date)
+    assert legacy.since_date == "earlier"
+    assert slot.since_date == "today"
+    assert set(slot.addresses) == {"yourorder@dpd.co.uk", "yourdelivery@dpd.co.uk"}
+    assert slot.subjects == ("order will be delivered today between",)
+    module = "custom_components.mail_and_packages.shippers.generic"
+    with (
+        patch(
+            f"{module}.email_search", side_effect=[("OK", [b""]), ("OK", [b"1 1"])]
+        ) as search,
+        patch(
+            f"{module}.email_fetch_headers",
+            return_value=("OK", [f"Subject: {subject}\n\n".encode()]),
+        ),
+        patch(
+            "custom_components.mail_and_packages.utils.shipper.email_fetch",
+            return_value=("OK", [f"Subject: {subject}\n\n{tracking}".encode()]),
+        ),
+    ):
+        result = await shipper.process(
+            mock_imap, "today", "dpd_uk_delivering", since_date="earlier"
+        )
+    first, second = [call.kwargs for call in search.call_args_list]
+    assert first["date"] == "earlier"
+    assert "parcel number" in first["body"]
+    assert second["date"] == "today"
+    assert tuple(second["address"]) == slot.addresses
+    assert tuple(second["subject"]) == slot.subjects
+    assert not second["body"]
+    assert result[ATTR_COUNT] == expected
+    assert result[ATTR_TRACKING] == ([tracking] if tracking else [])

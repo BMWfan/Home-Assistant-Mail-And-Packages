@@ -19,6 +19,7 @@ Huge contributions from [@firstof9](https://github.com/firstof9) moving the proj
 ## Features
 
 - Per-shipper sensors for packages in transit, delivered, and exceptions
+  - DPD UK delivery time slots from `yourorder@dpd.co.uk` and `yourdelivery@dpd.co.uk` count only on the day of the notice. Other DPD UK tracking messages retain the configured lookback window.
 - USPS Informed Delivery — mail piece count and rotating GIF of today's mail images
 - Camera entities per shipper with delivery images pulled directly from emails
 - OAuth2 authentication support for Microsoft (Outlook/Exchange) and Google (Gmail)

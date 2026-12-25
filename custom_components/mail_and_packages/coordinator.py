@@ -1010,9 +1010,9 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 transit += value
                 continue
 
-            # Match shipper prefix
-            shipper = next((s for s in const.SHIPPERS if key.startswith(s)), None)
-            if not shipper or shipper in shippers_counted:
+            # Regional carrier IDs such as dpd_uk must not collapse into dpd.
+            shipper = key.rsplit("_", 1)[0]
+            if shipper not in const.SHIPPERS or shipper in shippers_counted:
                 continue
 
             # Priority: _delivering (preferred generic state) or _packages

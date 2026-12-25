@@ -1144,3 +1144,18 @@ async def test_process_emails_17track_delivered_count_derived(hass):
         data = await coordinator.process_emails(hass, config)
 
     assert data["ups_delivered"] == 1
+
+
+@pytest.mark.asyncio
+async def test_dpd_regional_transit_counts(hass):
+    """Count each regional carrier once even when their names share a prefix."""
+    with patch("homeassistant.helpers.frame.report_usage"):
+        coordinator = MailDataUpdateCoordinator(hass, FAKE_CONFIG_DATA)
+    data = {
+        "dpd_delivering": 1,
+        "dpd_uk_delivering": 2,
+        "dpd_fr_packages": 3,
+        "dpd_uk_packages": 2,
+        "dpd_unknown_delivering": 9,
+    }
+    assert coordinator._sum_transit_counts(data) == 6
