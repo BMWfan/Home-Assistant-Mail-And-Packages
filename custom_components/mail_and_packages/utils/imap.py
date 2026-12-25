@@ -1262,6 +1262,17 @@ full scan budget again, doubling the time until the failure is reported.
 """
 
 
+def _close_failed_transport(account: IMAP4_SSL | IMAP4) -> None:
+    """Close the socket when LOGOUT cannot complete its handshake."""
+    transport = getattr(getattr(account, "protocol", None), "transport", None)
+    if isinstance(transport, asyncio.BaseTransport):
+        try:
+            transport.close()
+        except (OSError, RuntimeError):
+            # Preserve the original cancellation even if the loop has closed.
+            _LOGGER.debug("Could not close IMAP transport after failed logout")
+
+
 async def logout(account: IMAP4_SSL | IMAP4) -> None:
     """Logout from IMAP server asynchronously.
 
@@ -1275,7 +1286,9 @@ async def logout(account: IMAP4_SSL | IMAP4) -> None:
         async with asyncio.timeout(LOGOUT_TIMEOUT):
             await account.logout()
     except asyncio.CancelledError:
+        _close_failed_transport(account)
         _LOGGER.debug("Logout cancelled; propagating to caller")
         raise
     except (TimeoutError, AioImapException, OSError) as err:
+        _close_failed_transport(account)
         _LOGGER.debug("Error logging out of IMAP Server: %s", err)
