@@ -805,6 +805,11 @@ SENSOR_DATA = {
         ],
     },
     "dpd_uk_delivering": {
+        # Time-slot messages have no required body and expire at midnight.
+        "today_notice": {
+            "email": ["yourorder@dpd.co.uk", "yourdelivery@dpd.co.uk"],
+            "subject": ["order will be delivered today between"],
+        },
         "email": [
             "tracking@dpd.co.uk",
             "notification@dpd.co.uk",

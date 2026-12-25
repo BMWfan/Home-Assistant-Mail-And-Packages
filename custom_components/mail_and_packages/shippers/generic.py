@@ -47,6 +47,19 @@ from .base import Shipper
 _LOGGER = logging.getLogger(__name__)
 
 
+def _search_date(sensor_type: str, date: str, since_date: str | None) -> str:
+    """Use the same lookback window for prefetch and live searches."""
+    if (
+        since_date
+        and sensor_type.endswith(
+            ("_delivering", "_exception", "_delivered", "_packages")
+        )
+        and sensor_type != "post_de_delivering"
+    ):
+        return since_date
+    return date
+
+
 class GenericShipper(Shipper):
     """Generic Shipper class for UPS, FedEx, Walmart, etc."""
 
@@ -102,15 +115,7 @@ class GenericShipper(Shipper):
         # appear as "delivering" today because the delivering email is in the window
         # but the delivered email is not.
         is_delivered = sensor_type.endswith("_delivered")
-        search_date = date
-        if (
-            since_date
-            and sensor_type.endswith(
-                ("_delivering", "_exception", "_delivered", "_packages")
-            )
-            and sensor_type != "post_de_delivering"
-        ):
-            search_date = since_date
+        search_date = _search_date(sensor_type, date, since_date)
 
         result = {ATTR_COUNT: 0, ATTR_TRACKING: []}
 
@@ -141,13 +146,33 @@ class GenericShipper(Shipper):
             forwarding_header,
         )
 
-        # Process tracking numbers
-        result[ATTR_TRACKING] = await self._process_tracking_numbers(
-            sensor_type,
-            found_data,
-            account,
-            cache,
+        tracking = await self._process_tracking_numbers(
+            sensor_type, found_data, account, cache
         )
+        if notice := config.get("today_notice"):
+            header, addresses = self._resolve_forwarding(notice[ATTR_EMAIL])
+            _, ids, _ = await self._search_for_emails(
+                account,
+                addresses,
+                date,
+                notice[ATTR_SUBJECT],
+                notice,
+                None,
+                sensor_type,
+                result,
+                cache,
+                header,
+            )
+            # Forwarding and custom rules can return the same folder-qualified UID.
+            matched = set(b" ".join(found_data).split())
+            additional = [uid for uid in b" ".join(ids).split() if uid not in matched]
+            count += len(additional)
+            slots = await self._process_tracking_numbers(
+                sensor_type, additional, account, cache
+            )
+            result["_dpd_uk_today"] = [tid for tid in slots if tid not in tracking]
+            tracking.extend(result["_dpd_uk_today"])
+        result[ATTR_TRACKING] = tracking
         if result[ATTR_TRACKING]:
             count = len(result[ATTR_TRACKING])
 
@@ -247,15 +272,26 @@ class GenericShipper(Shipper):
             if not forwarding_header or forwarding_header == "(none)":
                 forwarding_header = ""
 
-            search_date = date
-            if (
-                since_date
-                and sensor_type.endswith(
-                    ("_delivering", "_exception", "_delivered", "_packages")
+            search_date = _search_date(sensor_type, date, since_date)
+
+            if notice := cfg.get("today_notice"):
+                header, addresses = self._resolve_forwarding(notice[ATTR_EMAIL])
+                _, query = build_search(
+                    addresses,
+                    date,
+                    notice[ATTR_SUBJECT],
+                    header=header,
+                    is_yahoo=is_yahoo,
                 )
-                and sensor_type != "post_de_delivering"
-            ):
-                search_date = since_date
+                queries.append(
+                    QuerySpec(
+                        query=query,
+                        addresses=tuple(addresses),
+                        subjects=tuple(notice[ATTR_SUBJECT]),
+                        since_date=date,
+                        header=header,
+                    )
+                )
 
             # Local-subject rules share the broad sender/date cache entry.
             if cfg.get("local_subject"):
