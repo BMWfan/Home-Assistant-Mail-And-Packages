@@ -1,5 +1,8 @@
 """Tests for USPS shipper utilities."""
 
+from datetime import date
+from email import message_from_string
+from email.message import EmailMessage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -13,7 +16,10 @@ from custom_components.mail_and_packages.const import (
     CONF_FORWARDING_HEADER,
     SENSOR_DATA,
 )
-from custom_components.mail_and_packages.shippers.usps import USPSShipper
+from custom_components.mail_and_packages.shippers.usps import (
+    USPSShipper,
+    _is_prior_digest,
+)
 from custom_components.mail_and_packages.utils.cache import EmailCache
 
 
@@ -62,7 +68,7 @@ async def test_informed_delivery_emails_class(
         ),
         patch(
             "custom_components.mail_and_packages.shippers.usps.get_formatted_date",
-            return_value="25-Sep-2020",
+            return_value="21-Nov-2020",
         ),
     ):
         result = await shipper.process(
@@ -109,7 +115,7 @@ async def test_new_informed_delivery_emails_class(
         ),
         patch(
             "custom_components.mail_and_packages.shippers.usps.get_formatted_date",
-            return_value="25-Sep-2020",
+            return_value="31-Oct-2022",
         ),
     ):
         result = await shipper.process(
@@ -145,7 +151,7 @@ async def test_informed_digest_no_mail_class(
         patch("custom_components.mail_and_packages.shippers.usps.shutil.copyfile"),
         patch(
             "custom_components.mail_and_packages.shippers.usps.get_formatted_date",
-            return_value="25-Sep-2020",
+            return_value="21-Nov-2020",
         ),
     ):
         result = await shipper.process(
@@ -797,3 +803,170 @@ async def test_extract_jpeg_attachment_ignores_supplied_path(hass, tmp_path, fil
     assert count == 1
     assert images == [str(tmp_path / "safe.jpg")]
     assert (tmp_path / "safe.jpg").read_bytes() == b"data"
+
+
+@pytest.mark.parametrize(
+    ("subject", "header", "expected"),
+    [
+        ("Your Daily Digest for Thu, Dec 31", "01 Jan 2027 12:00:00", True),
+        ("Your Daily Digest for Fri, 1/1", "31 Dec 2026 12:00:00", False),
+        ("=?UTF-8?Q?Your_Daily_Digest_for_Thu,_Dec_31?=", None, True),
+        ("=?UTF-8?B?WW91ciBEYWlseSBEaWdlc3QgZm9yIFRodSwgRGVjIDMx?=", None, True),
+        (
+            "=?UTF-8?Q?Your_Daily_Digest_for_?=\r\n =?UTF-8?Q?Thu,_Dec_31?=",
+            None,
+            True,
+        ),
+        ("Unknown digest", "31 Dec 2026 12:00:00", True),
+        ("Your Daily Digest for Fri, 99/99", "31 Dec 2026 12:00:00", True),
+        ("=?utf-8?B?A?=", "31 Dec 2026 12:00:00", True),
+        ("Unknown digest", "Invalid Date", False),
+        ("", None, False),
+    ],
+)
+def test_prior_digest_subject_and_date(subject, header, expected):
+    """Encoded dates, year rollover and invalid subjects use one date policy."""
+    message = message_from_string(
+        f"Subject: {subject}\r\n" + (f"Date: {header}\r\n" if header else "") + "\r\n"
+    )
+    assert _is_prior_digest(message, date(2027, 1, 1)) is expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cached", [False, True])
+async def test_usps_prior_digest_does_not_save_images(hass, tmp_path, cached):
+    """A prior digest never reaches image extraction, including cached fetches."""
+    account = AsyncMock()
+    cache = EmailCache(account) if cached else None
+    raw = (
+        b"Subject: =?UTF-8?Q?Your_Daily_Digest_for_Thu,_Dec_31?=\r\n"
+        b"Date: Fri, 01 Jan 2027 12:00:00 +0000\r\n"
+        b"Content-Type: text/html\r\n\r\n"
+        b'<img id="mailpiece-image-src-id" src="data:image/jpeg;base64,dGVzdA==">'
+        b"image-no-mailpieces700.jpg"
+    )
+    if cache:
+        cache._cache_rfc822["1"] = ("OK", [raw])
+    shipper = USPSShipper(hass, {})
+    with patch(
+        "custom_components.mail_and_packages.shippers.usps.email_fetch",
+        return_value=("OK", [raw]),
+    ) as fetch:
+        count, images, content = await shipper._process_usps_email(
+            account, "1", str(tmp_path), 0, [], cache, target_date=date(2027, 1, 1)
+        )
+    assert (count, images, content) == (0, [], "")
+    assert not list(tmp_path.iterdir())
+    if cached:
+        fetch.assert_not_awaited()
+    else:
+        fetch.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("body", "subtype", "expected"),
+    [
+        ("image-no-mail=\r\npiece700.jpg", "plain", 1),
+        ('<div id=3D"mailpiece-with-no-=\r\nimage-id">Mail</div>', "html", 1),
+        ("No mail today", "plain", 0),
+    ],
+)
+async def test_usps_decodes_quoted_printable_placeholder(
+    hass, tmp_path, body, subtype, expected
+):
+    """Count the existing single placeholder frame from decoded text only."""
+    raw = (
+        f"Content-Type: text/{subtype}; charset=utf-8\r\n"
+        f"Content-Transfer-Encoding: quoted-printable\r\n\r\n{body}"
+    ).encode()
+    shipper = USPSShipper(hass, {})
+    with patch(
+        "custom_components.mail_and_packages.shippers.usps.email_fetch",
+        return_value=("OK", [raw]),
+    ):
+        _, images, content = await shipper._process_usps_email(
+            AsyncMock(), "1", str(tmp_path), 0, [], target_date=date(2027, 1, 1)
+        )
+    images = await shipper._process_usps_images(content, images)
+    assert len(images) == expected
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [("ra_0.jpg", 0), ("Mail Attachment.txt", 0), ("../scan.jpg", 1)],
+)
+async def test_usps_announcement_attachment_before_randomization(
+    hass, tmp_path, filename, expected
+):
+    """Exclude announcements before generating safe local filenames."""
+    message = EmailMessage()
+    message.set_content("Synthetic USPS digest")
+    message.add_attachment(
+        b"synthetic scan", maintype="image", subtype="jpeg", filename=filename
+    )
+    shipper = USPSShipper(hass, {})
+    with patch(
+        "custom_components.mail_and_packages.shippers.usps.email_fetch",
+        return_value=("OK", [message.as_bytes()]),
+    ):
+        count, images, _ = await shipper._process_usps_email(
+            AsyncMock(), "1", str(tmp_path), 0, [], target_date=date(2027, 1, 1)
+        )
+    assert count == len(images) == expected
+    assert len(list(tmp_path.iterdir())) == expected
+    if expected:
+        assert (tmp_path / "scan.jpg").exists() is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("include_today", [True, False])
+async def test_usps_process_uses_search_date_for_all_digests(
+    hass, tmp_path, include_today
+):
+    """The search and all digest filters use the same local calendar date."""
+    shipper = USPSShipper(
+        hass, {"image_path": str(tmp_path), "usps_image": "mail_today.gif"}
+    )
+    old = (
+        b"Subject: Your Daily Digest for Thu, Dec 31\r\n\r\nimage-no-mailpieces700.jpg"
+    )
+    today = (
+        b"Subject: Your Daily Digest for Fri, Jan 1\r\n"
+        b"Date: 31 Dec 2026 12:00:00\r\n"
+        b"Content-Type: text/html\r\n\r\n"
+        b'<img id="mailpiece-image-src-id" src="data:image/jpeg;base64,dGVzdA==">'
+    )
+    with (
+        patch(
+            "custom_components.mail_and_packages.shippers.usps.get_formatted_date",
+            return_value="01-Jan-2027",
+        ) as search_date,
+        patch.object(
+            shipper,
+            "_search_informed_delivery",
+            return_value=("OK", [b"1 2" if include_today else b"1"]),
+        ) as search,
+        patch.object(shipper, "_setup_image_directory", return_value=True),
+        patch.object(shipper, "_generate_mail_image") as generate,
+        patch.object(shipper, "_copy_nomail_image") as no_mail,
+        patch(
+            "custom_components.mail_and_packages.shippers.usps.email_fetch",
+            side_effect=[("OK", [old]), ("OK", [today])],
+        ),
+    ):
+        account = AsyncMock()
+        result = await shipper.process(account, "today", "usps_mail")
+    assert result[ATTR_COUNT] == int(include_today)
+    search_date.assert_called_once()
+    search.assert_awaited_once_with(account, "01-Jan-2027")
+    if include_today:
+        generate.assert_awaited_once()
+        assert len(generate.call_args.args[0]) == 1
+        no_mail.assert_not_awaited()
+    else:
+        generate.assert_not_awaited()
+        no_mail.assert_awaited_once()
+    assert len(list(tmp_path.iterdir())) == int(include_today)

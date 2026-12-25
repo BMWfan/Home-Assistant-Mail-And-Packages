@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import email
+import email.utils
 import logging
 import re
 import shutil
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,11 +45,71 @@ from custom_components.mail_and_packages.utils.image import (
     random_filename,
     resize_images,
 )
-from custom_components.mail_and_packages.utils.imap import email_fetch, email_search
+from custom_components.mail_and_packages.utils.imap import (
+    _decode_mime_header,
+    email_fetch,
+    email_search,
+)
 
 from .base import Shipper
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _digest_target_date(subject: str, target_date: date) -> date | None:
+    """Resolve the yearless USPS digest date nearest the search date."""
+    match = re.search(
+        r"Your Daily Digest for [A-Za-z]+,?\s+([A-Za-z]+)\s+(\d{1,2})\b",
+        subject,
+        re.IGNORECASE,
+    )
+    slash = re.search(
+        r"Your Daily Digest for [A-Za-z]+,?\s+(\d{1,2})/(\d{1,2})\b",
+        subject,
+        re.IGNORECASE,
+    )
+    candidates: list[date] = []
+    for year in (target_date.year, target_date.year - 1, target_date.year + 1):
+        with contextlib.suppress(ValueError):
+            if match:
+                candidates.append(
+                    datetime.strptime(
+                        f"{match[1]} {match[2]} {year}", "%b %d %Y"
+                    ).date()
+                )
+            elif slash:
+                candidates.append(date(year, int(slash[1]), int(slash[2])))
+    return (
+        min(candidates, key=lambda day: abs(day - target_date)) if candidates else None
+    )
+
+
+def _is_prior_digest(message: email.message.Message, target_date: date) -> bool:
+    """Prefer the decoded digest subject to the transport Date header."""
+    raw_subject = message.get("Subject") or ""
+    subject = _decode_mime_header(raw_subject) or raw_subject
+    digest_date = _digest_target_date(subject, target_date)
+    if digest_date is not None:
+        return digest_date < target_date
+
+    date_header = message.get("Date")
+    if date_header:
+        with contextlib.suppress(ValueError, TypeError, OverflowError):
+            received = email.utils.parsedate_to_datetime(date_header)
+            return (
+                received.astimezone().date() if received.tzinfo else received.date()
+            ) < target_date
+    return False
+
+
+def _decoded_text(part: email.message.Message) -> str:
+    """Decode a text MIME part, including quoted-printable soft line breaks."""
+    payload = part.get_payload(decode=True)
+    return (
+        payload.decode("utf-8", "ignore")
+        if isinstance(payload, (bytes, bytearray))
+        else ""
+    )
 
 
 class USPSShipper(Shipper):
@@ -75,7 +138,11 @@ class USPSShipper(Shipper):
         images = []
         images_delete = []
 
-        (server_response, data) = await self._search_informed_delivery(account)
+        search_date = get_formatted_date()
+        target_date = datetime.strptime(search_date, "%d-%b-%Y").date()
+        (server_response, data) = await self._search_informed_delivery(
+            account, search_date
+        )
 
         # Bail out on error
         if server_response != "OK" or data[0] is None:
@@ -96,8 +163,9 @@ class USPSShipper(Shipper):
                     image_count,
                     images,
                     cache,
+                    target_date=target_date,
                 )
-                all_msg_content += email_content
+                all_msg_content += "\n" + email_content
 
         # Process images
         images = await self._process_usps_images(all_msg_content, images)
@@ -262,10 +330,12 @@ class USPSShipper(Shipper):
             "gen_grid": self.config.get(CONF_GENERATE_GRID),
         }
 
-    async def _search_informed_delivery(self, account: IMAP4_SSL) -> tuple:
+    async def _search_informed_delivery(
+        self, account: IMAP4_SSL, search_date: str
+    ) -> tuple:
         """Search for USPS Informed Delivery emails."""
         _LOGGER.debug("Attempting to find Informed Delivery mail")
-        _LOGGER.debug("Informed delivery search date: %s", get_formatted_date())
+        _LOGGER.debug("Informed delivery search date: %s", search_date)
 
         forwarding_header = self.config.get(CONF_FORWARDING_HEADER, "")
         if forwarding_header and forwarding_header != "(none)":
@@ -287,7 +357,7 @@ class USPSShipper(Shipper):
         return await email_search(
             account=account,
             address=email_addresses,
-            date=get_formatted_date(),
+            date=search_date,
             subject=SENSOR_DATA[ATTR_USPS_MAIL][ATTR_SUBJECT][0],
             header=forwarding_header,
         )
@@ -314,6 +384,8 @@ class USPSShipper(Shipper):
         image_count: int,
         images: list,
         cache: EmailCache | None = None,
+        *,
+        target_date: date | None = None,
     ) -> tuple[int, list, str]:
         """Process a single USPS Informed Delivery email."""
         if cache:
@@ -324,10 +396,18 @@ class USPSShipper(Shipper):
         all_content = ""
         for response_part in msg_parts:
             if isinstance(response_part, (bytes, bytearray)):
-                all_content += str(response_part, "utf-8", errors="ignore")
                 msg = email.message_from_bytes(response_part)
+                if target_date is not None and _is_prior_digest(msg, target_date):
+                    _LOGGER.debug("Skipping USPS digest dated before search date")
+                    continue
                 for part in msg.walk():
-                    if part.get_content_type() == "text/html":
+                    if part.get_content_type() in ("text/plain", "text/html"):
+                        if part.get_content_disposition() != "attachment":
+                            all_content += "\n" + _decoded_text(part)
+                    if (
+                        part.get_content_type() == "text/html"
+                        and part.get_content_disposition() != "attachment"
+                    ):
                         (image_count, images) = await self._extract_usps_images(
                             part,
                             image_output_path,
@@ -351,12 +431,7 @@ class USPSShipper(Shipper):
         images: list,
     ) -> tuple[int, list]:
         """Extract images from an email part (HTML/Base64)."""
-        payload = part.get_payload(decode=True)
-        content = (
-            payload.decode("utf-8", "ignore")
-            if isinstance(payload, (bytes, bytearray))
-            else str(payload)
-        )
+        content = _decoded_text(part)
 
         # New USPS format: unscanned mailpieces use a div with a specific id.
         # Check here on properly decoded HTML — raw RFC822 content is
@@ -404,7 +479,7 @@ class USPSShipper(Shipper):
         """Extract image from JPEG attachment."""
         _LOGGER.debug("Extracting image from email attachment")
         filename = part.get_filename()
-        junkmail = ["mailer", "content", "package"]
+        junkmail = ["mailer", "content", "package", "ra_0", "Mail Attachment.txt"]
         if filename is None:
             return image_count, images
         if any(junk in filename for junk in junkmail):
