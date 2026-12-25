@@ -571,7 +571,7 @@ SENSOR_DATA = {
         "body": [
             "scheduled for delivery TODAY",
             "zostanie dziś do Państwa doręczona",
-            "wird Ihnen heute",
+            r"wird Ihnen(?:\s|<[^<>]{1,256}>|\*|&nbsp;){1,32}heute\b",
             "wird Ihnen voraussichtlich",
             "heute zwischen",
             " - Shipment is out with courier for delivery - ",
